@@ -58,7 +58,9 @@ async def route_text(text: str, *, client: httpx.AsyncClient, model: str) -> Dia
         return DialogueRoute(
             "clarify", "ask", question="Могу помочь по счёту, открытому в приложении. Что проверить?"
         )
-    text = _SENSITIVE_VALUE.sub("[скрыто]", text)
+    text = _SENSITIVE_VALUE.sub("", text).strip(" ,;\t\n")
+    if not text:
+        return fallback
 
     try:
         response = await client.post(
@@ -72,7 +74,10 @@ async def route_text(text: str, *, client: httpx.AsyncClient, model: str) -> Dia
             },
         )
         response.raise_for_status()
-        content = response.json()["choices"][0]["message"]["content"]
+        choice = response.json()["choices"][0]
+        if not isinstance(choice, dict) or choice.get("finish_reason") not in (None, "stop"):
+            return fallback
+        content = choice["message"]["content"]
         parsed = ParsedTurn.model_validate_json(content)
     except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
         return fallback

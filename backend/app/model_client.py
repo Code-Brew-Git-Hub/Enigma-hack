@@ -24,7 +24,8 @@ _INTERNET_FAILURE = re.compile(
 class ModelConnection:
     client: httpx.AsyncClient
     name: str
-    source: Literal["mock", "configured"]
+    source: Literal["mock", "configured", "gigachat"]
+    metrics: dict | None = None
 
 
 def _mock_completion(request: httpx.Request) -> httpx.Response:
@@ -44,10 +45,18 @@ def _mock_completion(request: httpx.Request) -> httpx.Response:
 
 
 def model_connection() -> ModelConnection:
+    from .gigachat_client import setting
+    provider = setting("MODEL_PROVIDER", "auto").lower()
+    if provider == "gigachat":
+        from .gigachat_client import connection
+        client, name, metrics = connection()
+        return ModelConnection(client, name, "gigachat", metrics)
+    if provider not in ("auto", "mock", "openai"):
+        raise ValueError("Unknown MODEL_PROVIDER")
     base_url = os.getenv("MODEL_BASE_URL", "").strip()
     name = os.getenv("MODEL_NAME", "").strip()
     api_key = os.getenv("MODEL_API_KEY", "").strip()
-    if not any((base_url, name, api_key)):
+    if provider == "mock" or (provider == "auto" and not any((base_url, name, api_key))):
         client = httpx.AsyncClient(
             base_url="https://model.invalid/v1/",
             transport=httpx.MockTransport(_mock_completion),

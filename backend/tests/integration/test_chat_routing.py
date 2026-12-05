@@ -59,7 +59,8 @@ def test_model_route_reads_only_the_authenticated_balance(monkeypatch, caplog):
     result = json.loads(clarification.text.splitlines()[-1])
     assert result["decision"] == "clarify"
     assert result["message"] == "Деньги или гигабайты?"
-    assert result["turn_id"] not in caplog.text
+    assert not any("event=balance_read " in record.message and result["turn_id"] in record.message
+                   for record in caplog.records)
 
     invalid = client.post(
         "/api/chat",

@@ -124,5 +124,5 @@ class DiagnosisResult(BaseModel):
 
 
 class DiagnosisEvent(ResultEvent):
-    mode: Literal["simulator"] = "simulator"
+    mode: Literal["simulator", "stand"] = "simulator"
     diagnosis: DiagnosisResult
