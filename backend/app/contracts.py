@@ -45,6 +45,14 @@ class DiagnosisCard(BaseModel):
     next_step_text: str | None = None
 
 
+class PackageCard(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    type: Literal["package"] = "package"
+    title: str = "Остаток интернет-пакета"
+    remaining_internet_bytes: NonNegativeInt | None
+
+
 class TurnEvent(BaseModel):
     turn_id: UUID
     seq: int
@@ -62,7 +70,7 @@ class ProgressEvent(TurnEvent):
 class ResultEvent(TurnEvent):
     type: Literal["result"] = "result"
     decision: Literal["self", "clarify", "handoff"]
-    cards: list[BalanceCard | DiagnosisCard] = Field(default_factory=list)
+    cards: list[BalanceCard | DiagnosisCard | PackageCard] = Field(default_factory=list)
     message: str | None = None
 
 

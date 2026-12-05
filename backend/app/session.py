@@ -6,6 +6,7 @@ from typing import Literal
 class DemoSession:
     subscriber: Literal[
         "A", "B", "missing", "diag-status-3", "diag-balance-310", "diag-status-null",
+        "package-positive", "package-zero",
         "charge", "charge-empty", "charge-error", "handoff-rejected", "handoff-timeout",
     ]
 
@@ -15,6 +16,8 @@ _DEMO_SESSIONS = {
     "demo-a": DemoSession("A"),
     "demo-b": DemoSession("B"),
     "demo-missing": DemoSession("missing"),
+    "demo-package-positive": DemoSession("package-positive"),
+    "demo-package-zero": DemoSession("package-zero"),
     "demo-charge": DemoSession("charge"),
     "demo-charge-empty": DemoSession("charge-empty"),
     "demo-charge-error": DemoSession("charge-error"),

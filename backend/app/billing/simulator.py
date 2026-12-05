@@ -17,6 +17,8 @@ _SNAPSHOTS = {
     "A": BillingSnapshot(balance_kopecks=0),
     "B": BillingSnapshot(balance_kopecks=30_000),
     "missing": BillingSnapshot(),
+    "package-positive": BillingSnapshot(remaining_internet_bytes=2_500_000_000),
+    "package-zero": BillingSnapshot(remaining_internet_bytes=0),
     "charge": BillingSnapshot(),
     "charge-empty": BillingSnapshot(),
     "charge-error": BillingSnapshot(),

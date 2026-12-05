@@ -14,6 +14,7 @@ _BALANCE_DEMO_PHRASES = {
     "скока денег осталось",
     "сколько денег осталось",
 }
+_PACKAGE_DEMO_PHRASES = {"остаток пакета", "сколько гигабайт осталось", "остаток интернет-пакета"}
 _INTERNET_TOPIC = re.compile(r"\b(?:инет\w*|интернет\w*|мобильн\w+ данн\w+)\b")
 _INTERNET_FAILURE = re.compile(
     r"\b(?:не\s+(?:работа\w*|груз\w*|открыва\w*|лов\w*|роб\w*)|пропал\w*|отвалил\w*)\b"
@@ -35,6 +36,8 @@ def _mock_completion(request: httpx.Request) -> httpx.Response:
     clauses = re.split(r"[,.!?;]+|\bи\b", phrase)
     if any(clause.strip() in _BALANCE_DEMO_PHRASES for clause in clauses):
         requests.append({"intent": "check_balance", "goal": "read", "slots": {}})
+    if any(clause.strip() in _PACKAGE_DEMO_PHRASES for clause in clauses):
+        requests.append({"intent": "package_status", "goal": "read", "slots": {}})
     if _INTERNET_TOPIC.search(phrase) and _INTERNET_FAILURE.search(phrase):
         requests.append({"intent": "internet_not_working", "goal": "diagnose", "slots": {}})
     if re.search(r"\b(?:списали|списание|списания|сняли|верните)\b", phrase):

@@ -23,6 +23,7 @@ from .contracts import (
     ErrorDetail,
     ErrorEvent,
     ErrorResponse,
+    PackageCard,
     ProgressEvent,
     ResultEvent,
 )
@@ -144,30 +145,36 @@ async def stream_chat(
         return
     execution.clear(session_key, session.subscriber, execution_turn)
 
-    if route.decision != "self" or route.next_step not in ("read_balance", "diagnose_internet"):
+    if route.decision != "self" or route.next_step not in ("read_balance", "diagnose_internet", "read_package"):
         if route.decision == "clarify":
             decision = "clarify"
             message = route.mixed_choice_question or route.question
         else:
             decision = "handoff"
-            message = (
-                "Подтверждённый остаток интернет-пакета пока недоступен."
-                if route.next_step == "read_package"
-                else "Этот вопрос пока не могу решить в чате."
-            )
+            message = "Этот вопрос пока не могу решить в чате."
         result = ResultEvent(turn_id=turn_id, seq=2, decision=decision, message=message)
         yield result.model_dump_json(exclude_none=True) + "\n"
         return
 
     diagnosing = route.next_step == "diagnose_internet"
+    reading_package = route.next_step == "read_package"
     async def read_data():
         if isinstance(session, stand.StandSession):
+            if reading_package:
+                # The adapter's SI conversion is sufficient for diagnostic zero/positive
+                # checks, but source units and package selection are not yet approved
+                # for displaying an exact remainder. Do not expose that assumption.
+                return None
             return session.snapshot if diagnosing else session.snapshot.balance_kopecks
+        if reading_package:
+            return (await read_snapshot(session)).remaining_internet_bytes
         return await (read_snapshot(session) if diagnosing else read_balance(session))
 
     reading = asyncio.create_task(read_data())
     try:
         message = "Проверяю данные счёта…" if diagnosing else "Проверяю баланс…"
+        if reading_package:
+            message = "Проверяю остаток интернет-пакета…"
         if mode == "stand":
             message = "Данные получены. Проверяю результат…"
         progress = ProgressEvent(turn_id=turn_id, seq=2, message=message)
@@ -175,6 +182,8 @@ async def stream_chat(
         data = await reading
     except Exception:
         event = "snapshot_read_failed" if diagnosing else "balance_read_failed"
+        if reading_package:
+            event = "package_read_failed"
         audit.error("mode=%s event=%s turn_id=%s", mode, event, turn_id)
         error = ErrorEvent(
             turn_id=turn_id,
@@ -182,7 +191,7 @@ async def stream_chat(
             code="billing_unavailable",
             message=(
                 "Не удалось получить данные счёта. Попробуйте позже."
-                if diagnosing
+                if diagnosing or reading_package
                 else "Не удалось получить баланс. Попробуйте позже."
             ),
         )
@@ -225,8 +234,9 @@ async def stream_chat(
         return
 
     audit.info(
-        "mode=%s event=balance_read turn_id=%s subscriber=%s available=%s routing=%s",
+        "mode=%s event=%s turn_id=%s subscriber=%s available=%s routing=%s",
         mode,
+        "package_read" if reading_package else "balance_read",
         turn_id,
         session.subscriber,
         data is not None,
@@ -236,7 +246,7 @@ async def stream_chat(
         turn_id=turn_id,
         seq=3,
         decision="self",
-        cards=[BalanceCard(amount_kopecks=data)],
+        cards=[PackageCard(remaining_internet_bytes=data) if reading_package else BalanceCard(amount_kopecks=data)],
     )
     yield result.model_dump_json(exclude={"message"}) + "\n"
 
