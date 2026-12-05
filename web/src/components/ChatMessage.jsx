@@ -1,9 +1,6 @@
 import React from 'react';
-import { formatBalance } from '../api/chat.js';
+import { formatBalance, formatPackage } from '../api/chat.js';
 import { DemoServiceOffer } from './DemoServiceOffer.jsx';
-
-const bytesPerGigabyte = 1_000_000_000;
-const gigabytes = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 9 });
 
 export function ChatMessage({ message, busy, onAction }) {
   const { type, actions } = message;
@@ -45,7 +42,7 @@ function MessageContent({ message }) {
       <article className="balance">
         <h2>{typeof title === 'string' && title.trim() ? title : 'Остаток интернет-пакета'}</h2>
         <p className={available ? 'amount' : 'missing'}>
-          {available ? gigabytes.format(remainingBytes / bytesPerGigabyte) + '\u00a0ГБ' : 'Остаток недоступен'}
+          {formatPackage(remainingBytes)}
         </p>
       </article>
     );

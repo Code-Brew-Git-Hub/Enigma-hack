@@ -1,12 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { formatBalance, readChatEvents, requestChat } from './chat.js';
+import { formatBalance, formatPackage, readChatEvents, requestChat } from './chat.js';
 
 const accepted = { turn_id: 'a', seq: 1, type: 'accepted' };
 const progress = { turn_id: 'a', seq: 2, type: 'progress', message: 'Проверяю баланс…' };
 const result = { turn_id: 'a', seq: 3, type: 'result', cards: [{ amount_kopecks: 0 }] };
 const encoder = new TextEncoder();
 const line = (event) => encoder.encode(JSON.stringify(event) + '\n');
+
+test('formats exact decimal gigabytes and distinguishes zero from missing data', () => {
+  assert.equal(formatPackage(2_500_000_000), '2,5\u00a0ГБ');
+  assert.equal(formatPackage(1), '0,000000001\u00a0ГБ');
+  assert.equal(formatPackage(Number.MAX_SAFE_INTEGER), '9\u00a0007\u00a0199,254740991\u00a0ГБ');
+  assert.equal(formatPackage(0), '0\u00a0ГБ');
+  assert.equal(formatPackage(null), 'Остаток недоступен');
+  assert.equal(formatPackage(-1), 'Остаток недоступен');
+});
 
 test('decodes split UTF-8 before the result is available', async () => {
   let controller;
