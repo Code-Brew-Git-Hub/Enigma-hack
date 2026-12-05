@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ChatError, requestChat } from './api/chat.js';
+import { ChatError, formatBalance, requestChat } from './api/chat.js';
 import { diagnosisCardMessage, internetDiagnosisMessage } from './api/internet-diagnosis.js';
 import { ChatMessage } from './components/ChatMessage.jsx';
 import { consumeWebViewToken } from './api/webview-session.js';
@@ -12,6 +12,25 @@ const greeting = standMode
   ? 'Здравствуйте! Проверю баланс и помогу узнать, почему не работает интернет.'
   : 'Здравствуйте! Могу проверить баланс, интернет или помочь со списаниями.';
 
+const handoffLabels = {
+  accepted: 'Обращение передано оператору',
+  rejected: 'Не удалось передать обращение',
+  unknown: 'Передача обращения не подтверждена',
+};
+
+function handoffMessage(event) {
+  const { handoff, message } = event;
+  if (event.decision !== 'handoff' || !Object.hasOwn(handoffLabels, handoff?.status)) {
+    return null;
+  }
+
+  return {
+    type: 'handoff',
+    title: typeof message === 'string' && message.trim() ? message : handoffLabels[handoff.status],
+    receipt: handoff.status === 'accepted' && typeof handoff.id === 'string' ? handoff.id.trim() : '',
+  };
+}
+
 function visibleActions(actions) {
   if (!Array.isArray(actions)) return [];
 
@@ -20,6 +39,27 @@ function visibleActions(actions) {
     if (action.kind === 'reply') return typeof action.text === 'string' && Boolean(action.text.trim());
     return demoMode && (action.kind === 'handoff' || action.kind === 'offer_details');
   });
+}
+
+function chargeActions(charge) {
+  if (charge?.status !== 'choose_operation'
+    || typeof charge.choice_set_id !== 'string' || !charge.choice_set_id.trim()
+    || !Array.isArray(charge.choices)) return [];
+
+  return charge.choices.filter((choice) =>
+    typeof choice?.id === 'string' && choice.id.trim()
+    && typeof choice.occurred_on === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(choice.occurred_on)
+    && Number.isSafeInteger(choice.amount_kopecks) && choice.amount_kopecks > 0
+    && typeof choice.description === 'string' && choice.description.trim()
+  ).map((choice) => ({
+    kind: 'charge_selection',
+    label: [
+      choice.occurred_on.split('-').reverse().join('.'),
+      formatBalance(choice.amount_kopecks),
+      choice.description,
+    ].join(' · '),
+    selection: { choice_set_id: charge.choice_set_id, operation_id: choice.id },
+  }));
 }
 
 function Chat({ sessionToken, ready }) {
@@ -46,6 +86,7 @@ function Chat({ sessionToken, ready }) {
 
   function runAction(action) {
     if (action.kind === 'reply') void send(action.text);
+    if (action.kind === 'charge_selection') void send(action.label, action.selection);
     if (demoMode && action.kind === 'handoff') void send('Передать оператору');
     if (demoMode && action.kind === 'offer_details') void send('Посмотреть условия отключения');
     if (action.kind === 'demo_top_up') {
@@ -53,7 +94,7 @@ function Chat({ sessionToken, ready }) {
     }
   }
 
-  async function send(rawText) {
+  async function send(rawText, chargeSelection) {
     const question = rawText.trim();
     if (!ready || !question || active.current || sessionExpired) return;
 
@@ -63,6 +104,13 @@ function Chat({ sessionToken, ready }) {
     setRetryText('');
     setText('');
     setStatus('Отправляем запрос…');
+    const obsoleteAction = ({ kind }) => kind === 'charge_selection'
+      || (kind === 'handoff' && question === 'Передать оператору');
+    setMessages((previous) => previous.map((item) =>
+      item.actions?.some(obsoleteAction)
+        ? { ...item, actions: item.actions.filter((action) => !obsoleteAction(action)) }
+        : item
+    ));
     append({ type: 'user', text: question });
 
     const timingStart = performance.now();
@@ -85,7 +133,8 @@ function Chat({ sessionToken, ready }) {
     }, 30000);
 
     try {
-      for await (const event of requestChat(question, controller.signal, sessionToken)) {
+      const payload = chargeSelection ? { charge_selection: chargeSelection } : question;
+      for await (const event of requestChat(payload, controller.signal, sessionToken)) {
         if (controller.signal.aborted) return;
         firstEventMs ??= performance.now() - timingStart;
         measuredTurn ??= event.turn_id;
@@ -101,8 +150,14 @@ function Chat({ sessionToken, ready }) {
           const hasDiagnosisCard = cards.some((card) => card?.type === 'diagnosis');
           const diagnosis = hasDiagnosisCard ? null : internetDiagnosisMessage(event.diagnosis, demoMode);
           const items = diagnosis ? [diagnosis] : [];
-          if (!diagnosis && typeof event.message === 'string' && event.message.trim()) {
-            items.push({ type: 'assistant', text: event.message, actions: visibleActions(event.actions) });
+          const handoff = handoffMessage(event);
+          if (handoff) items.push(handoff);
+          const actions = [...visibleActions(event.actions), ...chargeActions(event.charge)];
+          const routeOnly = demoMode && event.decision === 'handoff' && !handoff && !cards.length
+            && !actions.some(({ kind }) => kind === 'handoff');
+          const message = routeOnly ? handoffLabels.unknown : event.message;
+          if (!diagnosis && !handoff && typeof message === 'string' && message.trim()) {
+            items.push({ type: 'assistant', text: message, actions });
           }
 
           for (const card of cards) {
@@ -111,6 +166,16 @@ function Chat({ sessionToken, ready }) {
               items.push({ type: 'balance', amount });
             } else if (card?.type === 'diagnosis') {
               items.push(diagnosisCardMessage(card, demoMode && event.mode === 'diagnosis_preview'));
+            } else if (card?.type === 'package') {
+              items.push({
+                type: 'package',
+                title: card.title,
+                remainingBytes: card.remaining_internet_bytes,
+              });
+            } else if (demoMode && card?.type === 'demo_service_offer') {
+              items.push(card);
+            } else if (demoMode && card?.type === 'demo_account_summary') {
+              items.push({ type: 'account_summary', title: card.title, details: card.details });
             } else if (demoMode && card?.type === 'charge') {
               items.push({ ...card, actions: visibleActions(card.actions) });
             }
@@ -133,7 +198,7 @@ function Chat({ sessionToken, ready }) {
             ? error.message
             : 'Не удалось связаться с чатом. Проверьте соединение и попробуйте ещё раз.';
         append({ type: 'error', text: message });
-        setRetryText(question);
+        if (!chargeSelection) setRetryText(question);
       }
     } finally {
       if (firstFrame !== null) cancelAnimationFrame(firstFrame);
