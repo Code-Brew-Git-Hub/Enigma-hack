@@ -23,6 +23,15 @@ def conversation(monkeypatch):
             requests = [("internet_not_working", "diagnose")]
         elif text == "Баланс и интернет":
             requests = [("check_balance", "read"), ("internet_not_working", "diagnose")]
+        elif text == "Два вопроса о балансе":
+            requests = [("check_balance", "read"), ("check_balance", "read")]
+        elif text == "Баланс и списание 79 ₽ вчера":
+            content = {"requests": [
+                {"intent": "check_balance", "goal": "read", "slots": {}},
+                {"intent": "dispute_charge", "goal": "explain",
+                 "slots": {"amount_text": "79 ₽", "date_text": "вчера"}},
+            ]}
+            return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(content)}}]})
         else:
             requests = [("unknown", "clarify")]
         content = {"requests": [{"intent": intent, "goal": goal, "slots": {}}
@@ -70,14 +79,20 @@ def test_package_followup_reports_unconfirmed_units_and_consumes_question(conver
     assert calls[-1] == "Гигабайты"
 
 
-def test_chat_does_not_offer_numbered_choices_without_mixed_session_state(conversation):
+def test_chat_offers_numbered_choices_and_executes_selected_question_once(conversation):
     client, calls = conversation
     result = send(client, "Баланс и интернет")
 
     assert result["decision"] == "clarify"
     assert result["cards"] == []
-    assert result["message"] == "Какой вопрос разобрать первым?"
+    assert result["message"] == (
+        "Какой вопрос разобрать первым? Ответьте номером.\n"
+        "1. Проверить баланс\n2. Проверить, почему пропал интернет"
+    )
+    assert send(client, "первый")["cards"][0]["amount_kopecks"] == 0
     assert calls == ["Баланс и интернет"]
+    assert send(client, "первый")["cards"] == []
+    assert calls == ["Баланс и интернет", "первый"]
 
 
 @pytest.mark.parametrize("new_topic", ["Не работает интернет", "Баланс и интернет", "Привет", "123456"])
@@ -157,4 +172,86 @@ def test_short_answer_does_not_initialize_configured_model(conversation, monkeyp
     monkeypatch.setattr(main, "model_connection", forbidden)
     assert send(client, "Деньги")["cards"][0]["amount_kopecks"] == 0
     assert calls == ["Сколько осталось?"]
+
+
+def test_mixed_selection_and_invalid_ordinal_do_not_initialize_provider(conversation, monkeypatch):
+    client, calls = conversation
+    prompt = send(client, "Баланс и интернет")["message"]
+
+    def forbidden():
+        raise AssertionError("A pending ordinal must not initialize a provider")
+
+    monkeypatch.setattr(main, "model_connection", forbidden)
+    assert send(client, "3")["message"] == prompt
+    assert "diagnosis" in send(client, "2")
+    assert calls == ["Баланс и интернет"]
+
+
+def test_mixed_selection_preserves_validated_charge_parameters(conversation, monkeypatch):
+    client, calls = conversation
+    send(client, "Баланс и списание 79 ₽ вчера", "demo-charge")
+    monkeypatch.setattr(main, "model_connection", lambda: pytest.fail("Selection called provider"))
+    result = send(client, "второй", "demo-charge")
+    assert result["charge"]["status"] == "choose_operation"
+    assert len(result["charge"]["choices"]) == 2
+    assert {row["amount_kopecks"] for row in result["charge"]["choices"]} == {7900}
+    assert calls == ["Баланс и списание 79 ₽ вчера"]
+
+
+def test_mixed_context_isolated_from_other_and_invalid_sessions(conversation):
+    client, calls = conversation
+    send(client, "Баланс и интернет", "demo-a")
+    assert send(client, "1", "demo-b")["cards"] == []
+    response = client.post("/api/chat", json={"text": "1"},
+                           headers={"Authorization": "Bearer unknown"})
+    assert response.status_code == 401
+    assert send(client, "1", "demo-a")["cards"][0]["amount_kopecks"] == 0
+    assert calls == ["Баланс и интернет", "1"]
+
+
+@pytest.mark.parametrize("new_topic", ["Не работает интернет", "Привет", "Сколько осталось?", "123456"])
+def test_mixed_context_cleared_by_new_topic_or_unrelated_reply(conversation, new_topic):
+    client, calls = conversation
+    send(client, "Баланс и интернет")
+    send(client, new_topic)
+    assert send(client, "1")["cards"] == []
+    assert calls[-1] == "1"
+
+
+def test_mixed_context_expires_before_selection(conversation, monkeypatch):
+    client, calls = conversation
+    now = [0]
+    monkeypatch.setitem(main.app.state._state, "dialogue_states", DialogueStateStore(clock=lambda: now[0]))
+    send(client, "Баланс и интернет")
+    now[0] = 300
+    assert send(client, "1")["cards"] == []
+    assert calls == ["Баланс и интернет", "1"]
+
+
+def test_mixed_question_with_duplicate_labels_does_not_enable_ordinal(conversation):
+    client, calls = conversation
+    prompt = send(client, "Два вопроса о балансе")["message"]
+    assert "Ответьте номером" not in prompt
+    assert send(client, "1")["cards"] == []
+    assert calls == ["Два вопроса о балансе", "1"]
+
+
+def test_changed_verified_stand_subject_discards_mixed_context(conversation, monkeypatch):
+    client, calls = conversation
+    identity = ["synthetic-A"]
+
+    def profile(request):
+        assert request.method == "GET" and request.url.path == "/profile"
+        return httpx.Response(200, json={"owner": {"msisdn": identity[0]},
+                                        "billing": {"balance": [{"sum": "12.34"}]}})
+
+    monkeypatch.setenv("BILLING_MODE", "stand")
+    monkeypatch.setattr(stand, "client", lambda: httpx.AsyncClient(
+        base_url=stand.STAND_URL, transport=httpx.MockTransport(profile)))
+    send(client, "Баланс и интернет", "same-stand-token")
+    identity[0] = "synthetic-B"
+    assert send(client, "1", "same-stand-token")["cards"] == []
+    identity[0] = "synthetic-A"
+    assert send(client, "1", "same-stand-token")["cards"] == []
+    assert calls == ["Баланс и интернет", "1", "1"]
 
