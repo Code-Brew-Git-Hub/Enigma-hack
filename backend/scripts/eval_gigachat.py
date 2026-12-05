@@ -15,7 +15,8 @@ import httpx
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
-from app.dialogue.routing import route_text, _MODEL_INSTRUCTIONS
+from app.dialogue.intents import MODEL_INSTRUCTIONS
+from app.dialogue.routing import route_text
 from app.model_client import model_connection
 
 CASES = [
@@ -66,9 +67,9 @@ async def evaluate(models_only=False):
                          "usage": dict(model.metrics["usage"]) if remote_called else {}})
             print(f"{case_id}: {'passed' if passed else 'FAILED'}", file=sys.stderr, flush=True)
     return {"checked_at": datetime.now(timezone(timedelta(hours=5))).isoformat(),
-            "prompt_sha256": hashlib.sha256(_MODEL_INSTRUCTIONS.encode()).hexdigest(),
+            "prompt_sha256": hashlib.sha256(MODEL_INSTRUCTIONS.encode()).hexdigest(),
             "provider": "gigachat", "model": model.name, "structured": model.client.structured,
-            "scope": "14 synthetic cases for the existing four-intent parser; no billing calls; not the team holdout",
+            "scope": "14 synthetic smoke cases; no billing calls; excludes the team holdout",
             "passed": sum(row["passed"] for row in rows), "total": len(rows),
             "median_remote_ms": round(statistics.median(row["elapsed_ms"] for row in rows if row["model_called"]), 3)
                 if any(row["model_called"] for row in rows) else None,
