@@ -1,12 +1,14 @@
 import asyncio
 import logging
 import os
+from time import perf_counter
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Annotated
 from uuid import uuid4
 
 import httpx
-from fastapi import FastAPI, Header
+from fastapi import FastAPI, Header, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from .billing.simulator import read_balance, read_snapshot
@@ -29,11 +31,25 @@ from .model_client import model_connection
 from .rules.internet import diagnose_internet
 from .session import DemoSession, resolve_demo_session
 
-app = FastAPI(title="EnigmaHack — сервер поддержки")
+@asynccontextmanager
+async def lifespan(application):
+    application.state.stand_connection = None
+    if os.getenv("BILLING_MODE", "simulator") == "stand":
+        async with stand.client() as connection:
+            application.state.stand_connection = connection
+            try:
+                yield
+            finally:
+                application.state.stand_connection = None
+    else:
+        yield
+
+
+app = FastAPI(title="EnigmaHack — сервер поддержки", lifespan=lifespan)
 audit = logging.getLogger("uvicorn.error").getChild("enigma.billing")
 
-async def stream_chat(text: str, session: DemoSession | stand.StandSession) -> AsyncIterator[str]:
-    turn_id = uuid4()
+async def stream_chat(text: str, session: DemoSession | stand.StandSession, *, turn_id=None) -> AsyncIterator[str]:
+    turn_id = turn_id or uuid4()
     mode = "stand" if isinstance(session, stand.StandSession) else "simulator"
     yield AcceptedEvent(turn_id=turn_id, seq=1).model_dump_json() + "\n"
 
@@ -49,8 +65,11 @@ async def stream_chat(text: str, session: DemoSession | stand.StandSession) -> A
         yield error.model_dump_json() + "\n"
         return
 
+    routing_started = perf_counter()
     async with model.client as client:
         route = await route_text(text, client=client, model=model.name)
+    audit.info("mode=%s event=routing_finished turn_id=%s duration_ms=%.3f routing=%s",
+               mode, turn_id, (perf_counter() - routing_started) * 1000, model.source)
 
     if route.decision != "self" or route.next_step not in ("read_balance", "diagnose_internet"):
         if route.decision == "clarify":
@@ -104,7 +123,10 @@ async def stream_chat(text: str, session: DemoSession | stand.StandSession) -> A
             session.subscriber,
             model.source,
         )
+        calculation_started = perf_counter()
         diagnosis = diagnose_internet(data)
+        audit.info("mode=%s event=rules_finished turn_id=%s duration_ms=%.3f",
+                   mode, turn_id, (perf_counter() - calculation_started) * 1000)
         audit.info(
             "mode=%s event=diagnosis_calculated turn_id=%s subscriber=%s "
             "routing=%s reason=%s missing_fact=%s",
@@ -153,19 +175,25 @@ async def stream_chat(text: str, session: DemoSession | stand.StandSession) -> A
 )
 async def chat(
     request: ChatRequest,
+    http_request: Request,
     authorization: Annotated[str | None, Header()] = None,
 ) -> StreamingResponse | JSONResponse:
     mode = os.getenv("BILLING_MODE", "simulator")
+    turn_id = uuid4()
+    profile_started = perf_counter()
     try:
         if mode == "stand":
-            session = await stand.resolve(authorization)
+            session = await stand.resolve(authorization, connection=getattr(http_request.app.state, "stand_connection", None))
+            audit.info("mode=stand event=profile_resolved turn_id=%s duration_ms=%.3f",
+                       turn_id, (perf_counter() - profile_started) * 1000)
         elif mode == "simulator":
             session = resolve_demo_session(authorization)
         else:
-            raise stand.StandUnavailable()
+            raise stand.StandUnavailable("configuration")
     except stand.InvalidStandSession:
         session = None
-    except stand.StandUnavailable:
+    except stand.StandUnavailable as error:
+        audit.error("mode=stand event=profile_unavailable turn_id=%s reason=%s", turn_id, error.reason)
         return JSONResponse(status_code=503, content={"error": {
             "code": "billing_unavailable", "message": "Данные счёта временно недоступны."}},
             headers={"Cache-Control": "no-store"})
@@ -183,7 +211,7 @@ async def chat(
         )
 
     return StreamingResponse(
-        stream_chat(request.text, session),
+        stream_chat(request.text, session, turn_id=turn_id),
         media_type="application/x-ndjson",
         headers={"Cache-Control": "no-store"},
     )

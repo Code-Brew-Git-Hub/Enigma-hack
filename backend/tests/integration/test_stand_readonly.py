@@ -1,4 +1,5 @@
 import json
+import asyncio
 
 import httpx
 import pytest
@@ -118,3 +119,124 @@ def test_malformed_profile_is_an_explicit_unavailable_result(monkeypatch):
     response = TestClient(main.app).post("/api/chat", json={"text": "баланс"},
                                          headers={"Authorization": "Bearer stand-test"})
     assert response.status_code == 503
+
+
+def test_shared_connection_never_caches_profiles_or_borrows_another_token(monkeypatch):
+    connections = []
+    tokens = []
+
+    def handle(request):
+        token = request.headers["authorization"]
+        tokens.append(token)
+        assert request.method == "GET" and request.url.path == "/profile"
+        if token == "Bearer expired":
+            return httpx.Response(401, json={"code": 10121})
+        return httpx.Response(200, json=profile("300" if token == "Bearer stand-a" else "310"))
+
+    setup_stand(monkeypatch, handle)
+
+    def factory():
+        connection = httpx.AsyncClient(base_url=stand.STAND_URL, transport=httpx.MockTransport(handle))
+        connections.append(connection)
+        return connection
+
+    monkeypatch.setattr(stand, "client", factory)
+    with TestClient(main.app) as client:
+        for token, expected in (("stand-a", 30000), ("stand-b", 31000), ("expired", None), ("stand-a", 30000)):
+            response = client.post("/api/chat", json={"text": "баланс"},
+                                   headers={"Authorization": "Bearer " + token})
+            if expected is None:
+                assert response.status_code == 401
+            else:
+                assert json.loads(response.text.splitlines()[-1])["cards"][0]["amount_kopecks"] == expected
+        assert len(connections) == 1
+        assert "authorization" not in connections[0].headers
+    assert connections[0].is_closed
+    assert tokens == ["Bearer stand-a", "Bearer stand-b", "Bearer expired", "Bearer stand-a"]
+    assert main.app.state.stand_connection is None
+
+
+@pytest.mark.parametrize("failure", ["timeout", "bad-json", "too-large"])
+def test_read_failure_returns_safe_503_without_retry(monkeypatch, failure, caplog):
+    calls = []
+
+    def handle(request):
+        calls.append(request)
+        if failure == "timeout":
+            raise httpx.ReadTimeout("sensitive-provider-data", request=request)
+        if failure == "bad-json":
+            return httpx.Response(200, content=b"not-json")
+        return httpx.Response(200, content=b"x" * (2 * 1024 * 1024 + 1))
+
+    setup_stand(monkeypatch, handle)
+    with TestClient(main.app) as client:
+        response = client.post("/api/chat", json={"text": "баланс"},
+                               headers={"Authorization": "Bearer stand-test"})
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "billing_unavailable"
+    assert "sensitive-provider-data" not in response.text
+    assert len(calls) == 1
+    expected_reason = {"timeout": "timeout", "bad-json": "invalid_profile", "too-large": "response_too_large"}[failure]
+    assert f"reason={expected_reason}" in caplog.text
+    assert "sensitive-provider-data" not in caplog.text
+
+
+def test_partial_profile_keeps_unknown_balance_and_missing_status(monkeypatch):
+    partial = profile(balance=None, status=None)
+    setup_stand(monkeypatch, lambda request: httpx.Response(200, json=partial))
+    with TestClient(main.app) as client:
+        balance = client.post("/api/chat", json={"text": "баланс"}, headers={"Authorization": "Bearer stand-test"})
+        assert json.loads(balance.text.splitlines()[-1])["cards"][0]["amount_kopecks"] is None
+        diagnosis = client.post("/api/chat", json={"text": "Не работает интернет"},
+                                headers={"Authorization": "Bearer stand-test"})
+    result = json.loads(diagnosis.text.splitlines()[-1])
+    assert result["diagnosis"]["reason"] is None
+    assert result["diagnosis"]["top_up_kopecks"] is None
+    assert result["diagnosis"]["missing_fact"] == "billing_status"
+    assert result["cards"][0]["top_up_kopecks"] is None
+
+
+def test_concurrent_requests_on_one_connection_keep_their_own_tokens():
+    seen = []
+
+    async def handle(request):
+        token = request.headers["authorization"]
+        await asyncio.sleep(.01)
+        seen.append(token)
+        return httpx.Response(200, json=profile("300" if token == "Bearer stand-a" else "310"))
+
+    async def run():
+        async with httpx.AsyncClient(base_url=stand.STAND_URL, transport=httpx.MockTransport(handle)) as connection:
+            first, second = await asyncio.gather(
+                stand.resolve("Bearer stand-a", connection=connection),
+                stand.resolve("Bearer stand-b", connection=connection))
+            assert first.snapshot.balance_kopecks == 30000
+            assert second.snapshot.balance_kopecks == 31000
+            assert "authorization" not in connection.headers
+
+    asyncio.run(run())
+    assert sorted(seen) == ["Bearer stand-a", "Bearer stand-b"]
+
+
+def test_stand_connection_does_not_store_or_forward_subscriber_cookies(monkeypatch):
+    original = httpx.AsyncClient
+    requests = []
+
+    def handle(request):
+        requests.append(request)
+        assert "cookie" not in request.headers
+        return httpx.Response(200, json=profile(), headers={"Set-Cookie": "subscriber=private-first-session; Path=/"})
+
+    def mock_network(**kwargs):
+        return original(**kwargs, transport=httpx.MockTransport(handle))
+
+    monkeypatch.setattr(stand.httpx, "AsyncClient", mock_network)
+
+    async def run():
+        async with stand.client() as connection:
+            await stand.resolve("Bearer stand-a", connection=connection)
+            await stand.resolve("Bearer stand-b", connection=connection)
+            assert not list(connection.cookies.jar)
+
+    asyncio.run(run())
+    assert len(requests) == 2

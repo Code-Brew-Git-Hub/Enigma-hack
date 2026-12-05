@@ -128,3 +128,7 @@ npm run dev:stand
 
 Проверки клиента: `npm test` и `npm run build` из `web/`.
 Браузерная приёмка — [docs/web-stand-verification.md](docs/web-stand-verification.md).
+
+Замеры времени и обработка отказов — [docs/latency-verification.md](docs/latency-verification.md).
+В режиме стенда сервер повторно использует HTTP-соединения, но каждый запрос
+проверяет свой токен и читает свежий профиль. Cookies, профили и токены не кэшируются.

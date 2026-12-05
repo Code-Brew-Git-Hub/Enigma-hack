@@ -78,3 +78,25 @@ test('formats kopecks, including zero, a missing balance and an invalid value', 
   assert.equal(formatBalance(null), 'Баланс недоступен');
   assert.equal(formatBalance(1.5), 'Баланс недоступен');
 });
+
+test('rejects invalid UTF-8 and oversized complete frames', async () => {
+  for (const bytes of [new Uint8Array([0xff]),
+    encoder.encode(JSON.stringify({ ...result, message: 'x'.repeat(65537) }) + '\n')]) {
+    let cancelled = false;
+    const body = new ReadableStream({
+      start(controller) { controller.enqueue(bytes); },
+      cancel() { cancelled = true; },
+    });
+    await assert.rejects(async () => {
+      for await (const event of readChatEvents(body)) assert.fail('Invalid frame was yielded');
+    }, { code: 'invalid_response' });
+    assert.equal(cancelled, true);
+  }
+});
+
+test('a 503 is shown as billing unavailability without exposing the upstream body', async (context) => {
+  context.mock.method(globalThis, 'fetch', async () => new Response('private-provider-details', { status: 503 }));
+  await assert.rejects(requestChat('баланс').next(), {
+    code: 'billing_unavailable', message: 'Данные счёта временно недоступны. Попробуйте позже.',
+  });
+});

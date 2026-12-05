@@ -32,6 +32,7 @@ function Chat({ sessionToken, ready }) {
   const active = useRef(null);
   const nextId = useRef(0);
   const end = useRef(null);
+  const statusElement = useRef(null);
 
   useEffect(() => () => active.current?.abort(), []);
   useEffect(() => {
@@ -64,6 +65,19 @@ function Chat({ sessionToken, ready }) {
     setStatus('Отправляем запрос…');
     append({ type: 'user', text: question });
 
+    const timingStart = performance.now();
+    let statusPaintMs = null;
+    let firstEventMs = null;
+    let measuredTurn = null;
+    let secondFrame;
+    const firstFrame = import.meta.env.DEV ? requestAnimationFrame(() => {
+      secondFrame = requestAnimationFrame(() => {
+        if (statusElement.current?.textContent && statusElement.current.getClientRects().length) {
+          statusPaintMs = performance.now() - timingStart;
+        }
+      });
+    }) : null;
+
     let timedOut = false;
     const timeout = setTimeout(() => {
       timedOut = true;
@@ -73,6 +87,8 @@ function Chat({ sessionToken, ready }) {
     try {
       for await (const event of requestChat(question, controller.signal, sessionToken)) {
         if (controller.signal.aborted) return;
+        firstEventMs ??= performance.now() - timingStart;
+        measuredTurn ??= event.turn_id;
         if (event.type === 'accepted') setStatus('Запрос принят.');
         if (event.type === 'progress' && typeof event.message === 'string') {
           setStatus(event.message);
@@ -120,6 +136,13 @@ function Chat({ sessionToken, ready }) {
         setRetryText(question);
       }
     } finally {
+      if (firstFrame !== null) cancelAnimationFrame(firstFrame);
+      if (secondFrame !== undefined) cancelAnimationFrame(secondFrame);
+      if (import.meta.env.DEV) console.info('[chat-timing]', JSON.stringify({
+        status_paint_ms: statusPaintMs, first_event_ms: firstEventMs,
+        complete_ms: performance.now() - timingStart, turn_id: measuredTurn,
+        aborted: controller.signal.aborted,
+      }));
       clearTimeout(timeout);
       active.current = null;
       if (!controller.signal.aborted || timedOut) {
@@ -152,7 +175,7 @@ function Chat({ sessionToken, ready }) {
           ))}
         </div>
 
-        <div className={status ? 'progress' : 'sr-only'} role="status" aria-atomic="true">
+        <div ref={statusElement} className={status ? 'progress' : 'sr-only'} role="status" aria-atomic="true">
           {status && <span className="progress-dot" aria-hidden="true" />}
           {status}
         </div>
