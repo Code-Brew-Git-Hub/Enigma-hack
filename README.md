@@ -67,3 +67,29 @@ python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 сценарии не вызываются.
 
 Проверки: `python -m pytest backend/tests`.
+
+### Чтение живого стенда
+
+Для запуска того же API с профилем стенда в PowerShell:
+
+```powershell
+$env:BILLING_MODE='stand'
+python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+```
+
+В Authorization передавайте Bearer-токен учебного абонента, выданный стендом.
+Демонстрационные токены в этом режиме не принимаются. Сервер вызывает только
+GET /profile и использует результат для баланса и правил диагностики. Ошибка
+стенда не подменяется имитатором. Модель остаётся mock, пока не настроена отдельно.
+Статус проверки токена получается до открытия NDJSON-потока.
+
+Проверка восьми учебных профилей без операций:
+
+```powershell
+python backend/scripts/verify_stand_readonly.py --all-eight --output ../Temp/stand-readonly-verification.json
+```
+
+Командные MOTIV_CLIENT_ID и MOTIV_CLIENT_SECRET задаются в локальном `.env`,
+исключённом из Git. Скрипт выполняет только POST /oauth/token и GET /profile.
+Он не читает SMS, не вызывает изменения услуг, платёжные методы, handoff или reset.
+Подробности преобразования полей и ограничения — [docs/stand-access.md](docs/stand-access.md).

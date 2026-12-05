@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 from collections.abc import AsyncIterator
 from typing import Annotated
 from uuid import uuid4
@@ -9,6 +10,7 @@ from fastapi import FastAPI, Header
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from .billing.simulator import read_balance, read_snapshot
+from .billing import stand
 from .contracts import (
     AcceptedEvent,
     BalanceCard,
@@ -27,11 +29,12 @@ from .model_client import model_connection
 from .rules.internet import diagnose_internet
 from .session import DemoSession, resolve_demo_session
 
-app = FastAPI(title="EnigmaHack — локальный имитатор")
+app = FastAPI(title="EnigmaHack — сервер поддержки")
 audit = logging.getLogger("uvicorn.error").getChild("enigma.billing")
 
-async def stream_chat(text: str, session: DemoSession) -> AsyncIterator[str]:
+async def stream_chat(text: str, session: DemoSession | stand.StandSession) -> AsyncIterator[str]:
     turn_id = uuid4()
+    mode = "stand" if isinstance(session, stand.StandSession) else "simulator"
     yield AcceptedEvent(turn_id=turn_id, seq=1).model_dump_json() + "\n"
 
     try:
@@ -61,15 +64,22 @@ async def stream_chat(text: str, session: DemoSession) -> AsyncIterator[str]:
         return
 
     diagnosing = route.next_step == "diagnose_internet"
-    reading = asyncio.create_task(read_snapshot(session) if diagnosing else read_balance(session))
+    async def read_data():
+        if isinstance(session, stand.StandSession):
+            return session.snapshot if diagnosing else session.snapshot.balance_kopecks
+        return await (read_snapshot(session) if diagnosing else read_balance(session))
+
+    reading = asyncio.create_task(read_data())
     try:
         message = "Проверяю данные счёта…" if diagnosing else "Проверяю баланс…"
+        if mode == "stand":
+            message = "Данные получены. Проверяю результат…"
         progress = ProgressEvent(turn_id=turn_id, seq=2, message=message)
         yield progress.model_dump_json() + "\n"
         data = await reading
     except Exception:
         event = "snapshot_read_failed" if diagnosing else "balance_read_failed"
-        audit.error("mode=simulator event=%s turn_id=%s", event, turn_id)
+        audit.error("mode=%s event=%s turn_id=%s", mode, event, turn_id)
         error = ErrorEvent(
             turn_id=turn_id,
             seq=3,
@@ -88,22 +98,24 @@ async def stream_chat(text: str, session: DemoSession) -> AsyncIterator[str]:
 
     if isinstance(data, BillingSnapshot):
         audit.info(
-            "mode=simulator event=billing_snapshot_read turn_id=%s subscriber=%s routing=%s",
+            "mode=%s event=billing_snapshot_read turn_id=%s subscriber=%s routing=%s",
+            mode,
             turn_id,
             session.subscriber,
             model.source,
         )
         diagnosis = diagnose_internet(data)
         audit.info(
-            "mode=simulator event=diagnosis_calculated turn_id=%s subscriber=%s "
+            "mode=%s event=diagnosis_calculated turn_id=%s subscriber=%s "
             "routing=%s reason=%s missing_fact=%s",
-            turn_id,
+            mode, turn_id,
             session.subscriber,
             model.source,
             diagnosis.reason,
             diagnosis.missing_fact,
         )
         result = DiagnosisEvent(
+            mode=mode,
             turn_id=turn_id,
             seq=3,
             decision="self" if diagnosis.reason is not None else "handoff",
@@ -114,7 +126,8 @@ async def stream_chat(text: str, session: DemoSession) -> AsyncIterator[str]:
         return
 
     audit.info(
-        "mode=simulator event=balance_read turn_id=%s subscriber=%s available=%s routing=%s",
+        "mode=%s event=balance_read turn_id=%s subscriber=%s available=%s routing=%s",
+        mode,
         turn_id,
         session.subscriber,
         data is not None,
@@ -142,7 +155,20 @@ async def chat(
     request: ChatRequest,
     authorization: Annotated[str | None, Header()] = None,
 ) -> StreamingResponse | JSONResponse:
-    session = resolve_demo_session(authorization)
+    mode = os.getenv("BILLING_MODE", "simulator")
+    try:
+        if mode == "stand":
+            session = await stand.resolve(authorization)
+        elif mode == "simulator":
+            session = resolve_demo_session(authorization)
+        else:
+            raise stand.StandUnavailable()
+    except stand.InvalidStandSession:
+        session = None
+    except stand.StandUnavailable:
+        return JSONResponse(status_code=503, content={"error": {
+            "code": "billing_unavailable", "message": "Данные счёта временно недоступны."}},
+            headers={"Cache-Control": "no-store"})
     if session is None:
         error = ErrorResponse(
             error=ErrorDetail(
