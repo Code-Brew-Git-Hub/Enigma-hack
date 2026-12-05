@@ -87,6 +87,13 @@ def score(dataset: dict, prediction_rows: list[dict]) -> dict:
     single_route_matches = 0
     mixed_route_matches = 0
     mixed_intent_matches = 0
+    mixed_outcomes = {
+        (True, True): "both_match",
+        (True, False): "only_route_differs",
+        (False, True): "only_intents_differ",
+        (False, False): "both_differ",
+    }
+    mixed_case_ids: dict[str, list[str]] = {outcome: [] for outcome in mixed_outcomes.values()}
     unclassified = 0
 
     for case_id, expected in (singles | mixed).items():
@@ -105,6 +112,7 @@ def score(dataset: dict, prediction_rows: list[dict]) -> dict:
             intent_matches = set(actual.intents) == set(expected.intents)
             mixed_intent_matches += intent_matches
             mixed_route_matches += route_matches
+            mixed_case_ids[mixed_outcomes[intent_matches, route_matches]].append(case_id)
 
         if not intent_matches or not route_matches:
             errors.append({
@@ -141,6 +149,7 @@ def score(dataset: dict, prediction_rows: list[dict]) -> dict:
             "exact_intent_set_accuracy": mixed_intent_matches / len(mixed) if mixed else None,
             "routing_accuracy": mixed_route_matches / len(mixed) if mixed else None,
         },
+        "mixed_case_ids": mixed_case_ids,
         "errors": errors,
     }
 

@@ -90,6 +90,20 @@ def test_no_mixed_rows_has_no_mixed_score():
     assert report["mixed_intents"] == {"count": 0, "exact_intent_set_accuracy": None, "routing_accuracy": None}
 
 
+@pytest.mark.parametrize(("intents", "decision", "group"), [
+    (["check_balance", "unknown"], "clarify", "both_match"),
+    (["check_balance", "unknown"], "self", "only_route_differs"),
+    (["check_balance"], "clarify", "only_intents_differ"),
+    ([], None, "both_differ"),
+])
+def test_mixed_case_ids_separate_intent_and_route_errors(intents, decision, group):
+    predictions = [dict(PREDICTIONS[0], intents=intents, decision=decision), *PREDICTIONS[1:]]
+    outcomes = score(DATASET, predictions)["mixed_case_ids"]
+
+    assert outcomes[group] == ["D"]
+    assert sum(map(len, outcomes.values())) == 1
+
+
 @pytest.fixture
 def eval_files(tmp_path):
     dataset = deepcopy(DATASET)
