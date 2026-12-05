@@ -5,6 +5,10 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 
+NonNegativeInt = Annotated[int, Field(ge=0)]
+DiagnosisReason = Annotated[int, Field(ge=1, le=8)]
+
+
 class ChatRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
@@ -16,6 +20,15 @@ class BalanceCard(BaseModel):
     title: str = "Баланс"
     amount_kopecks: int | None
     currency: Literal["RUB"] = "RUB"
+
+
+class DiagnosisCard(BaseModel):
+    type: Literal["diagnosis"] = "diagnosis"
+    title: str
+    reason: DiagnosisReason | None
+    top_up_kopecks: NonNegativeInt | None
+    currency: Literal["RUB"] = "RUB"
+    next_step_text: str | None = None
 
 
 class TurnEvent(BaseModel):
@@ -34,9 +47,13 @@ class ProgressEvent(TurnEvent):
 
 class ResultEvent(TurnEvent):
     type: Literal["result"] = "result"
-    decision: Literal["self", "clarify"]
-    cards: list[BalanceCard] = Field(default_factory=list)
+    decision: Literal["self", "clarify", "handoff"]
+    cards: list[BalanceCard | DiagnosisCard] = Field(default_factory=list)
     message: str | None = None
+
+
+class DiagnosisPreviewEvent(ResultEvent):
+    mode: Literal["diagnosis_preview"] = "diagnosis_preview"
 
 
 class ErrorDetail(BaseModel):
@@ -54,8 +71,6 @@ class ErrorEvent(TurnEvent):
     message: str
 
 
-NonNegativeInt = Annotated[int, Field(ge=0)]
-DiagnosisReason = Annotated[int, Field(ge=1, le=8)]
 BillingField = Literal[
     "balance_kopecks",
     "subscription_fee_kopecks",

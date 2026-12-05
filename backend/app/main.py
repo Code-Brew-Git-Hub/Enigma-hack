@@ -7,17 +7,19 @@ from uuid import uuid4
 from fastapi import FastAPI, Header
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from .billing.simulator import read_balance
+from .billing.simulator import diagnosis_preview_for, read_balance
 from .contracts import (
     AcceptedEvent,
     BalanceCard,
     ChatRequest,
+    DiagnosisPreviewEvent,
     ErrorDetail,
     ErrorEvent,
     ErrorResponse,
     ProgressEvent,
     ResultEvent,
 )
+from .diagnosis_card import build_diagnosis_card
 from .session import DemoSession, resolve_demo_session
 
 app = FastAPI(title="EnigmaHack — локальный имитатор")
@@ -38,6 +40,22 @@ async def stream_chat(text: str, session: DemoSession) -> AsyncIterator[str]:
 
     # Temporary demo routing until the team's dialogue component is connected.
     phrase = " ".join(text.lower().rstrip("?!., ").split())
+    if phrase == "не работает интернет" and (preview := diagnosis_preview_for(session)):
+        audit.info(
+            "mode=diagnosis_preview event=diagnosis_preview turn_id=%s subscriber=%s",
+            turn_id,
+            session.subscriber,
+        )
+        result = DiagnosisPreviewEvent(
+            turn_id=turn_id,
+            seq=2,
+            decision="self" if preview.expected.reason is not None else "handoff",
+            cards=[build_diagnosis_card(preview.expected)],
+            message="Предпросмотр на тестовых данных",
+        )
+        yield result.model_dump_json() + "\n"
+        return
+
     if phrase not in _BALANCE_DEMO_PHRASES:
         message = (
             "Деньги или гигабайты?"
