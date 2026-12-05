@@ -11,6 +11,7 @@ const line = (event) => encoder.encode(JSON.stringify(event) + '\n');
 test('formats exact decimal gigabytes and distinguishes zero from missing data', () => {
   assert.equal(formatPackage(2_500_000_000), '2,5\u00a0ГБ');
   assert.equal(formatPackage(1), '0,000000001\u00a0ГБ');
+  assert.equal(formatPackage(Number.MAX_SAFE_INTEGER), '9\u00a0007\u00a0199,254740991\u00a0ГБ');
   assert.equal(formatPackage(0), '0\u00a0ГБ');
   assert.equal(formatPackage(null), 'Остаток недоступен');
   assert.equal(formatPackage(-1), 'Остаток недоступен');
