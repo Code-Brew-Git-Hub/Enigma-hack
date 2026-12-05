@@ -28,7 +28,7 @@ from .contracts import (
 )
 from .diagnosis_card import build_diagnosis_card
 from .dialogue.routing import route_text
-from .dialogue.clarification import resolve_clarification
+from .dialogue.clarification import resolve_clarification, resolve_request_ordinal
 from .dialogue_state import DialogueStateStore, session_fingerprint
 from .model_client import ModelConnection, model_connection
 from .rules.internet import diagnose_internet
@@ -68,9 +68,9 @@ async def stream_chat(
     session_key = session_key or uuid4().hex
     execution_turn = execution.begin_turn(session_key, session.subscriber)
 
-    generation, pending = (None, None)
+    generation, pending, pending_mixed = (None, None, ())
     if dialogue_states is not None and session_key is not None:
-        generation, pending = dialogue_states.begin(session_key, session.subscriber)
+        generation, pending, pending_mixed = dialogue_states.begin(session_key, session.subscriber)
 
     if charge_selection is not None:
         if isinstance(session, stand.StandSession):
@@ -92,7 +92,8 @@ async def stream_chat(
         # A known short answer needs neither provider configuration nor credentials.
         model = (
             ModelConnection(httpx.AsyncClient(), "", "clarification")
-            if resolve_clarification(text, pending) is not None
+            if (resolve_clarification(text, pending) is not None
+                or (pending is None and pending_mixed and resolve_request_ordinal(text) is not None))
             else model_connection()
         )
     except (ValueError, httpx.InvalidURL):
@@ -108,11 +109,13 @@ async def stream_chat(
 
     routing_started = perf_counter()
     async with model.client as client:
-        route = await route_text(text, client=client, model=model.name, pending_clarification=pending)
+        route = await route_text(text, client=client, model=model.name, pending_clarification=pending,
+                                 pending_mixed_requests=pending_mixed)
     if dialogue_states is not None and session_key is not None:
-        dialogue_states.remember(session_key, generation, route.clarification)
-    audit.info("mode=%s event=clarification_updated turn_id=%s pending=%s",
-               mode, turn_id, route.clarification or "none")
+        dialogue_states.remember(session_key, generation, route.clarification,
+                                 route.requests if route.mixed_choices else ())
+    audit.info("mode=%s event=clarification_updated turn_id=%s pending=%s mixed_count=%s",
+               mode, turn_id, route.clarification or "none", len(route.mixed_choices))
     audit.info("mode=%s event=routing_finished turn_id=%s duration_ms=%.3f routing=%s",
                mode, turn_id, (perf_counter() - routing_started) * 1000, model.source)
     if model.metrics is not None:
@@ -144,7 +147,7 @@ async def stream_chat(
     if route.decision != "self" or route.next_step not in ("read_balance", "diagnose_internet"):
         if route.decision == "clarify":
             decision = "clarify"
-            message = route.question
+            message = route.mixed_choice_question or route.question
         else:
             decision = "handoff"
             message = (
