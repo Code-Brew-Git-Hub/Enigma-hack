@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
-from .clarification import ClarificationKind, resolve_clarification
+from .clarification import ClarificationKind, resolve_clarification, resolve_request_ordinal
 from .intents import (
     ALLOWED_SLOTS, GENERAL_QUESTION, MODEL_INSTRUCTIONS, ROUTES, Decision, Goal, Intent, NextStep,
 )
@@ -42,6 +42,15 @@ class DialogueRoute:
     requests: tuple[ParsedRequest, ...] = ()
     question: str | None = None
     clarification: ClarificationKind | None = None
+    mixed_choices: tuple[str, ...] = ()
+
+    @property
+    def mixed_choice_question(self) -> str | None:
+        """A numbered prompt for callers that retain the pending requests."""
+        if not self.mixed_choices:
+            return None
+        choices = "\n".join(f"{number}. {label}" for number, label in enumerate(self.mixed_choices, start=1))
+        return f"{self.question} Ответьте номером.\n{choices}"
 
 
 def _route_for_request(request: ParsedRequest) -> DialogueRoute:
@@ -56,14 +65,28 @@ def _route_for_request(request: ParsedRequest) -> DialogueRoute:
     return DialogueRoute(route.decision, route.next_step, (request,), question, clarification)
 
 
+def _ask_which_request(requests: tuple[ParsedRequest, ...]) -> DialogueRoute:
+    labels = tuple(ROUTES[request.intent, request.goal].choice_label for request in requests)
+    if len(set(labels)) != len(labels):
+        question = "Здесь несколько похожих вопросов. Напишите отдельным сообщением тот, с которого хотите начать."
+        return DialogueRoute("clarify", "ask", requests, question)
+
+    return DialogueRoute("clarify", "ask", requests, "Какой вопрос разобрать первым?", mixed_choices=labels)
+
+
 async def route_text(
     text: str,
     *,
     client: httpx.AsyncClient,
     model: str,
     pending_clarification: ClarificationKind | None = None,
+    pending_mixed_requests: tuple[ParsedRequest, ...] = (),
 ) -> DialogueRoute:
-    """Return a route, using pending clarification from the current server session."""
+    """Route a turn with context supplied by the current verified server session.
+
+    Pending mixed requests must come from the previous validated route when
+    it offered mixed choices. The subscriber sees them in that same order.
+    """
     fallback = DialogueRoute("clarify", "ask", question=GENERAL_QUESTION)
     text = text.strip()
     if not text or re.fullmatch(r"\d{4,8}", text):
@@ -79,6 +102,14 @@ async def route_text(
     intent = resolve_clarification(text, pending_clarification)
     if intent is not None:
         return _route_for_request(ParsedRequest(intent=intent, goal="read", slots=RequestSlots()))
+
+    if pending_clarification is None and len(pending_mixed_requests) > 1:
+        index = resolve_request_ordinal(text)
+        if index is not None:
+            prompt = _ask_which_request(pending_mixed_requests)
+            if index < len(prompt.mixed_choices):
+                return _route_for_request(pending_mixed_requests[index])
+            return prompt
 
     try:
         response = await client.post(
@@ -113,6 +144,6 @@ async def route_text(
             return fallback
 
     if len(requests) > 1:
-        return DialogueRoute("clarify", "ask", requests, "Какой вопрос разобрать первым?")
+        return _ask_which_request(requests)
 
     return _route_for_request(requests[0])
