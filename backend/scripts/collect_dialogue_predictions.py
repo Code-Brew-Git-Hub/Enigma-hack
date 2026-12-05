@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 from app.dialogue.intents import MODEL_INSTRUCTIONS
 from app.dialogue.routing import route_text
+from app.gigachat_client import setting
 from app.model_client import model_connection
 
 
@@ -49,6 +50,7 @@ async def collect(cases):
             outcomes.append({
                 "id": case_id,
                 "parsed": bool(intents),
+                "requests": [{"intent": request.intent, "goal": request.goal} for request in route.requests],
                 "http_status": metrics.get("http_status") if contacted else None,
                 "returned_model": metrics.get("returned_model") if contacted else None,
                 "usage": metrics.get("usage", {}) if contacted else {},
@@ -81,6 +83,8 @@ def main():
     args = parser.parse_args()
     if len({path.resolve() for path in (args.dataset, args.output, args.report)}) != 3:
         parser.error("Dataset, output and report must be different files")
+    if args.provider == "gigachat" and not setting("GIGACHAT_CREDENTIALS"):
+        parser.exit(1, "GigaChat is not configured. Set GIGACHAT_CREDENTIALS locally before running.\n")
 
     try:
         raw_dataset = args.dataset.read_bytes()
