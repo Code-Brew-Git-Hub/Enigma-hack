@@ -9,12 +9,14 @@ from app.dialogue.intents import Intent, ROUTES
 from app.dialogue.routing import route_text
 
 
-def run_turn(text, handler):
+def run_turn(text, handler, *, pending_clarification=None):
     async def turn():
         async with httpx.AsyncClient(
             base_url="https://model.example/v1", transport=httpx.MockTransport(handler)
         ) as client:
-            return await route_text(text, client=client, model="test-model")
+            return await route_text(
+                text, client=client, model="test-model", pending_clarification=pending_clarification
+            )
 
     return asyncio.run(turn())
 
@@ -232,3 +234,53 @@ def test_mixed_service_and_balance_require_clarification_before_any_plan():
 
     assert (route.decision, route.next_step) == ("clarify", "ask")
     assert {request.intent for request in route.requests} == {"enable_service", "check_balance"}
+
+
+@pytest.mark.parametrize(
+    ("reply", "intent", "next_step"),
+    [
+        ("Деньги", "check_balance", "read_balance"),
+        ("  ГИГАБАЙТЫ! ", "package_status", "read_package"),
+    ],
+)
+def test_short_followup_resolves_the_previous_balance_or_data_question(reply, intent, next_step):
+    first = run_turn(
+        "Сколько осталось?",
+        lambda _: model_response({"intent": "unknown", "goal": "clarify_balance_or_data", "slots": {}}),
+    )
+    assert first.question == "Деньги или гигабайты?"
+    assert first.clarification == "balance_or_data"
+
+    def forbidden(_):
+        pytest.fail("A recognized short followup must not call the model")
+
+    followup = run_turn(reply, forbidden, pending_clarification=first.clarification)
+
+    assert (followup.decision, followup.next_step) == ("self", next_step)
+    assert followup.requests[0].intent == intent
+    assert followup.clarification is None
+
+
+def test_without_pending_clarification_the_same_word_uses_the_model():
+    calls = []
+
+    def classify(request):
+        calls.append(json.loads(request.content)["messages"][-1]["content"])
+        return model_response({"intent": "unknown", "goal": "clarify", "slots": {}})
+
+    route = run_turn("Деньги", classify)
+
+    assert calls == ["Деньги"]
+    assert (route.decision, route.next_step, route.clarification) == ("clarify", "ask", None)
+
+
+@pytest.mark.parametrize("text", ["Интернет не работает", "Услуга Интернет не работает"])
+def test_new_topic_after_clarification_uses_the_model(text):
+    route = run_turn(
+        text,
+        lambda _: model_response({"intent": "internet_not_working", "goal": "diagnose", "slots": {}}),
+        pending_clarification="balance_or_data",
+    )
+
+    assert route.next_step == "diagnose_internet"
+    assert route.clarification is None

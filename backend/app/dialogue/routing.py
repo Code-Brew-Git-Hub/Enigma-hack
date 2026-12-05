@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
+from .clarification import ClarificationKind, resolve_clarification
 from .intents import (
     ALLOWED_SLOTS, GENERAL_QUESTION, MODEL_INSTRUCTIONS, ROUTES, Decision, Goal, Intent, NextStep,
 )
@@ -46,10 +47,29 @@ class DialogueRoute:
     next_step: NextStep
     requests: tuple[ParsedRequest, ...] = ()
     question: str | None = None
+    clarification: ClarificationKind | None = None
 
 
-async def route_text(text: str, *, client: httpx.AsyncClient, model: str) -> DialogueRoute:
-    """Use a configured model client and return a plan for the server to execute."""
+def _route_for_request(request: ParsedRequest) -> DialogueRoute:
+    route = ROUTES[request.intent, request.goal]
+    missing_questions = [question for name, question in route.required_slots if not getattr(request.slots, name)]
+    if missing_questions:
+        question = missing_questions[0] if len(missing_questions) == 1 else route.question
+        return DialogueRoute("clarify", "ask", (request,), question)
+
+    question = route.question if route.decision == "clarify" else None
+    clarification = "balance_or_data" if request.goal == "clarify_balance_or_data" else None
+    return DialogueRoute(route.decision, route.next_step, (request,), question, clarification)
+
+
+async def route_text(
+    text: str,
+    *,
+    client: httpx.AsyncClient,
+    model: str,
+    pending_clarification: ClarificationKind | None = None,
+) -> DialogueRoute:
+    """Return a route, using pending clarification from the current server session."""
     fallback = DialogueRoute("clarify", "ask", question=GENERAL_QUESTION)
     text = text.strip()
     if not text or re.fullmatch(r"\d{4,8}", text):
@@ -61,6 +81,10 @@ async def route_text(text: str, *, client: httpx.AsyncClient, model: str) -> Dia
     text = _SENSITIVE_VALUE.sub("", text).strip(" ,;\t\n")
     if not text:
         return fallback
+
+    intent = resolve_clarification(text, pending_clarification)
+    if intent is not None:
+        return _route_for_request(ParsedRequest(intent=intent, goal="read", slots=RequestSlots()))
 
     try:
         response = await client.post(
@@ -97,12 +121,4 @@ async def route_text(text: str, *, client: httpx.AsyncClient, model: str) -> Dia
     if len(requests) > 1:
         return DialogueRoute("clarify", "ask", requests, "Какой вопрос разобрать первым?")
 
-    request = requests[0]
-    route = ROUTES[request.intent, request.goal]
-    missing_questions = [question for name, question in route.required_slots if not getattr(request.slots, name)]
-    if missing_questions:
-        question = missing_questions[0] if len(missing_questions) == 1 else route.question
-        return DialogueRoute("clarify", "ask", requests, question)
-
-    question = route.question if route.decision == "clarify" else None
-    return DialogueRoute(route.decision, route.next_step, requests, question)
+    return _route_for_request(requests[0])
