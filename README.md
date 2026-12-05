@@ -1,5 +1,11 @@
 # EnigmaHack
 
+Для технической проверки существующего WebView на телефоне в локальной сети
+подготовлен [кандидат мобильного входа](docs/mobile-entry-candidate.md):
+`python backend/scripts/run_mobile_demo.py` собирает клиент и запускает
+его вместе с API. Режим строго simulator/mock; выбор мобильной оболочки
+и приёмка на устройстве ещё открыты.
+
 ## КТ-02 · WebView и API через Docker Compose
 
 Из корня чистого клона запустите `docker compose up --build` и откройте
