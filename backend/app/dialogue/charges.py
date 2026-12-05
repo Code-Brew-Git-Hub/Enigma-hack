@@ -17,6 +17,9 @@ _AMOUNT = re.compile(
     re.IGNORECASE,
 )
 _RELATIVE_DAYS = {"сегодня": 0, "вчера": 1, "позавчера": 2}
+_RELATIVE_DAY_ADJECTIVE = re.compile(
+    r"(сегодня|вчера|позавчера)шн(?:ий|яя|ее|ие|его|ей|их|ему|им|ими|ем|юю)"
+)
 
 ChargeStatus = Literal[
     "clarify_period", "clarify_amount", "choose_operation", "invalid_selection", "matched",
@@ -71,6 +74,8 @@ def _calendar_date(text: str) -> date:
 def resolve_charge_period(date_text: str | None, *, today: date) -> ChargePeriod | None:
     """Resolve an inclusive period using the calendar day supplied by billing."""
     text = " ".join((date_text or "").casefold().split()).removeprefix("за ")
+    if relative := _RELATIVE_DAY_ADJECTIVE.fullmatch(text):
+        text = relative[1]
     if text in _RELATIVE_DAYS:
         day = today - timedelta(days=_RELATIVE_DAYS[text])
         return ChargePeriod(day, day)
