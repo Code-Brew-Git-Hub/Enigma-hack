@@ -1,0 +1,108 @@
+const streamType = 'application/x-ndjson';
+
+export class ChatError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+  }
+}
+
+function invalidStream() {
+  return new ChatError('invalid_response', 'Ответ оборвался или пришёл в неверном формате. Попробуйте ещё раз.');
+}
+
+function parseEvent(line) {
+  let event;
+  try {
+    event = JSON.parse(line);
+  } catch {
+    throw invalidStream();
+  }
+
+  if (
+    !event || typeof event.turn_id !== 'string' || !event.turn_id ||
+    !Number.isSafeInteger(event.seq) || event.seq < 1 ||
+    !['accepted', 'progress', 'result', 'error'].includes(event.type)
+  ) {
+    throw invalidStream();
+  }
+
+  return event;
+}
+
+export async function* readChatEvents(body) {
+  if (!body?.getReader) throw invalidStream();
+
+  const reader = body.getReader();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let pending = '';
+  let turnId;
+  let previousSeq = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      pending += decoder.decode(value, { stream: !done });
+      const lines = pending.split('\n');
+      pending = done ? '' : lines.pop();
+
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const event = parseEvent(line);
+        turnId ??= event.turn_id;
+        if (event.turn_id !== turnId || event.seq <= previousSeq) throw invalidStream();
+        previousSeq = event.seq;
+        yield event;
+        if (event.type === 'result' || event.type === 'error') return;
+      }
+
+      if (done || pending.length > 65536) throw invalidStream();
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
+export async function* requestChat(text, signal, sessionToken) {
+  const headers = { 'Content-Type': 'application/json', Accept: streamType };
+  if (sessionToken) headers.Authorization = 'Bearer ' + sessionToken;
+
+  const response = await fetch('/api/chat', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers,
+    body: JSON.stringify({ text }),
+    signal,
+  });
+
+  if (response.status === 401) {
+    const data = await response.json().catch(() => null);
+    throw new ChatError(
+      'invalid_session',
+      typeof data?.error?.message === 'string'
+        ? data.error.message
+        : 'Сессия недействительна. Откройте чат заново.',
+    );
+  }
+  if (!response.ok) {
+    throw new ChatError('http_error', 'Чат временно недоступен. Попробуйте ещё раз.');
+  }
+  if (!response.headers.get('content-type')?.toLowerCase().includes(streamType)) {
+    throw invalidStream();
+  }
+
+  yield* readChatEvents(response.body);
+}
+
+const rubles = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
+
+export function formatBalance(kopecks) {
+  if (!Number.isSafeInteger(kopecks)) return 'Баланс недоступен';
+
+  const absolute = Math.abs(kopecks);
+  const fraction = absolute % 100;
+  const amount = rubles.format(Math.trunc(absolute / 100));
+  const decimals = fraction ? ',' + String(fraction).padStart(2, '0') : '';
+  return (kopecks < 0 ? '−' : '') + amount + decimals + '\u00a0₽';
+}
