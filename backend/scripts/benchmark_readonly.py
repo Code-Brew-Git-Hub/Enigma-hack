@@ -36,7 +36,7 @@ def benchmark(samples):
         raise RuntimeError("Authentication failed")
     token = response.json()["access_token"]
     oauth_ms = (perf_counter() - started) * 1000
-    env = dict(os.environ, BILLING_MODE="stand", MODEL_BASE_URL="", MODEL_NAME="", MODEL_API_KEY="")
+    env = dict(os.environ, BILLING_MODE="stand", MODEL_PROVIDER="mock", MODEL_BASE_URL="", MODEL_NAME="", MODEL_API_KEY="")
     git_env = {key: value for key, value in env.items() if not key.startswith("GIT_CONFIG_")}
     revision = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], env=git_env, text=True).strip()
     dirty = bool(subprocess.check_output(["git", "-C", str(ROOT), "status", "--porcelain"], env=git_env, text=True).strip())

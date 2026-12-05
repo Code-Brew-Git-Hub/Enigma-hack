@@ -56,7 +56,7 @@ def settings():
     return values
 
 
-def verify(all_eight=False):
+def verify(all_eight=False, provider="mock"):
     config = settings()
     # Some managed shells export a partial GIT_CONFIG_* pair to child Python.
     # Read repository metadata without those transient command-line overrides.
@@ -69,7 +69,7 @@ def verify(all_eight=False):
         fingerprint.update(path.read_bytes())
     rows = []
     logging.getLogger("httpx").setLevel(logging.WARNING)
-    env = {"BILLING_MODE": "stand", "MODEL_BASE_URL": "", "MODEL_NAME": "", "MODEL_API_KEY": ""}
+    env = {"BILLING_MODE": "stand", "MODEL_PROVIDER": provider, "MODEL_BASE_URL": "", "MODEL_NAME": "", "MODEL_API_KEY": ""}
     # Subscriber IDs/password are the public fixtures from the participant kit.
     with httpx.Client(base_url=STAND_URL, timeout=15, follow_redirects=False) as auth, patch.dict(os.environ, env), TestClient(main.app) as app, capture_audit() as logs:
         for index in range(1, 9 if all_eight else 2):
@@ -109,7 +109,8 @@ def verify(all_eight=False):
             audit_events = ["billing_snapshot_read", "diagnosis_calculated"]
             for event in audit_events:
                 matches = [line for line in logs[log_start:] if f"event={event} " in line
-                           and f"turn_id={result['turn_id']} " in line and "mode=stand" in line]
+                           and f"turn_id={result['turn_id']} " in line and "mode=stand" in line
+                           and f"routing={provider}" in line]
                 if len(matches) != 1:
                     raise RuntimeError("Missing correlated audit event")
             rows.append({"fixture": index, "reason": diagnosis["reason"],
@@ -118,17 +119,19 @@ def verify(all_eight=False):
                          "next_step": diagnosis["next_step"], "audit_events": audit_events, "status": "passed"})
     return {"revision": revision, "dirty": dirty, "backend_source_sha256": fingerprint.hexdigest(),
             "checked_at": datetime.now(timezone(timedelta(hours=5))).isoformat(),
-            "mode": "stand", "routing": "mock", "transport": "FastAPI TestClient + live GET /profile",
+            "mode": "stand", "routing": provider, "transport": "FastAPI TestClient + live GET /profile",
             "allowed_external_calls": ["POST /oauth/token", "GET /profile"], "checks": rows}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--all-eight", action="store_true", help="Read the eight public fixtures from the kit")
+    parser.add_argument("--provider", choices=["mock", "gigachat"], default="mock",
+                        help="Real GigaChat is opt-in; mock remains the default")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     try:
-        result = verify(args.all_eight)
+        result = verify(args.all_eight, args.provider)
     except Exception as error:
         print("Read-only verification failed: " + type(error).__name__, file=sys.stderr)
         raise SystemExit(1)

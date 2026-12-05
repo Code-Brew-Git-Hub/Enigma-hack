@@ -70,6 +70,11 @@ async def stream_chat(text: str, session: DemoSession | stand.StandSession, *, t
         route = await route_text(text, client=client, model=model.name)
     audit.info("mode=%s event=routing_finished turn_id=%s duration_ms=%.3f routing=%s",
                mode, turn_id, (perf_counter() - routing_started) * 1000, model.source)
+    if model.metrics is not None:
+        usage = model.metrics.get("usage", {})
+        audit.info("mode=%s event=model_usage turn_id=%s routing=%s model_calls=%s prompt_tokens=%s completion_tokens=%s",
+                   mode, turn_id, model.source, model.metrics.get("chat_calls"),
+                   usage.get("prompt_tokens"), usage.get("completion_tokens"))
 
     if route.decision != "self" or route.next_step not in ("read_balance", "diagnose_internet"):
         if route.decision == "clarify":
