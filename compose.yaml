@@ -1,0 +1,14 @@
+services:
+  app:
+    build: .
+    environment:
+      BILLING_MODE: simulator
+      MODEL_PROVIDER: auto
+    ports:
+      - "127.0.0.1:${ENIGMA_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
