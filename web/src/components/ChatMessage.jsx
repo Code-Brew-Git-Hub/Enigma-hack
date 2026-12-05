@@ -1,16 +1,19 @@
 import React from 'react';
 import { formatBalance, formatPackage } from '../api/chat.js';
+import { DemoServiceOffer } from './DemoServiceOffer.jsx';
 
 export function ChatMessage({ message, busy, onAction }) {
   const { type, actions } = message;
 
   return (
     <div className={'message-item' + (type === 'user' ? ' outgoing' : '')}>
-      <MessageContent message={message} />
+      {import.meta.env.MODE === 'demo' && type === 'demo_service_offer'
+        ? <DemoServiceOffer offer={message} busy={busy} />
+        : <MessageContent message={message} />}
       {actions?.length > 0 && (
         <div className="quick-actions">
           {actions.map((action) => (
-            <button type="button" className="quick" key={action.kind + ':' + action.label}
+            <button type="button" className="quick" key={action.selection?.operation_id ?? (action.kind + ':' + action.label)}
               disabled={busy} onClick={() => onAction(action)}>
               {action.label}
             </button>
@@ -33,16 +36,35 @@ function MessageContent({ message }) {
   }
 
   if (message.type === 'package') {
-    const known = Number.isSafeInteger(message.bytes) && message.bytes >= 0;
+    const { title, remainingBytes } = message;
+    const available = Number.isSafeInteger(remainingBytes) && remainingBytes >= 0;
     return (
       <article className="balance">
-        <h2>Остаток интернет-пакета</h2>
-        <p className={known ? 'amount' : 'missing'}>{formatPackage(message.bytes)}</p>
+        <h2>{typeof title === 'string' && title.trim() ? title : 'Остаток интернет-пакета'}</h2>
+        <p className={available ? 'amount' : 'missing'}>
+          {formatPackage(remainingBytes)}
+        </p>
       </article>
     );
   }
 
-  if (message.type === 'diagnosis' || message.type === 'charge') {
+  if (message.type === 'handoff') {
+    return (
+      <article className="detail-card">
+        <h2>{message.title}</h2>
+        {message.receipt && (
+          <dl className="detail-facts">
+            <div>
+              <dt>Номер обращения</dt>
+              <dd>{message.receipt}</dd>
+            </div>
+          </dl>
+        )}
+      </article>
+    );
+  }
+
+  if (message.type === 'diagnosis' || message.type === 'charge' || message.type === 'account_summary') {
     const rows = Array.isArray(message.details) ? message.details : [];
     const amount = message.minimum_top_up_kopecks;
     return (

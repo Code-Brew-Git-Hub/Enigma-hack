@@ -69,7 +69,7 @@ export async function* readChatEvents(body) {
   }
 }
 
-export async function* requestChat(text, signal, sessionToken) {
+export async function* requestChat(payload, signal, sessionToken) {
   const headers = { 'Content-Type': 'application/json', Accept: streamType };
   if (sessionToken) headers.Authorization = 'Bearer ' + sessionToken;
 
@@ -77,7 +77,7 @@ export async function* requestChat(text, signal, sessionToken) {
     method: 'POST',
     credentials: 'same-origin',
     headers,
-    body: JSON.stringify({ text }),
+    body: JSON.stringify(typeof payload === 'string' ? { text: payload } : payload),
     signal,
   });
 

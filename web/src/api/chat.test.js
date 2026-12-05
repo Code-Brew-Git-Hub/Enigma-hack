@@ -108,3 +108,19 @@ test('a 503 is shown as billing unavailability without exposing the upstream bod
     code: 'billing_unavailable', message: 'Данные счёта временно недоступны. Попробуйте позже.',
   });
 });
+
+test('sends charge selection by IDs in the same Bearer session', async (context) => {
+  const token = globalThis.crypto.randomUUID();
+  const choice = { charge_selection: { choice_set_id: 'demo-set-1', operation_id: 'demo-charge-2' } };
+  context.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, '/api/chat');
+    assert.equal(options.method, 'POST');
+    assert.equal(new Headers(options.headers).get('Authorization'), 'Bearer ' + token);
+    assert.deepEqual(JSON.parse(options.body), choice);
+    return new Response(line(result), { headers: { 'Content-Type': 'application/x-ndjson' } });
+  });
+
+  const events = [];
+  for await (const event of requestChat(choice, undefined, token)) events.push(event);
+  assert.deepEqual(events, [result]);
+});
