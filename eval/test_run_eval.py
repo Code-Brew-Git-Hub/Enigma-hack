@@ -1,6 +1,10 @@
+from copy import deepcopy
+import hashlib
+import json
+
 import pytest
 
-from eval.run_eval import score
+from eval.run_eval import score, score_files
 
 
 DATASET = {
@@ -84,3 +88,85 @@ def test_no_mixed_rows_has_no_mixed_score():
     report = score(dataset, PREDICTIONS[1:])
 
     assert report["mixed_intents"] == {"count": 0, "exact_intent_set_accuracy": None, "routing_accuracy": None}
+
+
+@pytest.mark.parametrize(("intents", "decision", "group"), [
+    (["check_balance", "unknown"], "clarify", "both_match"),
+    (["check_balance", "unknown"], "self", "only_route_differs"),
+    (["check_balance"], "clarify", "only_intents_differ"),
+    ([], None, "both_differ"),
+])
+def test_mixed_case_ids_separate_intent_and_route_errors(intents, decision, group):
+    predictions = [dict(PREDICTIONS[0], intents=intents, decision=decision), *PREDICTIONS[1:]]
+    outcomes = score(DATASET, predictions)["mixed_case_ids"]
+
+    assert outcomes[group] == ["D"]
+    assert sum(map(len, outcomes.values())) == 1
+
+
+@pytest.fixture
+def eval_files(tmp_path):
+    dataset = deepcopy(DATASET)
+    dataset["mixed_intents"][0]["expected_goals"] = {"unknown": "escalate"}
+    dataset_path = tmp_path / "holdout.json"
+    predictions_path = tmp_path / "predictions.json"
+    run_path = tmp_path / "run.json"
+    dataset_path.write_text(json.dumps(dataset), encoding="utf-8")
+    predictions_path.write_text(json.dumps(PREDICTIONS), encoding="utf-8")
+    run = {
+        "provider": "mock",
+        "model": "local-routing-stub",
+        "git_sha": "a" * 40,
+        "git_dirty": False,
+        "dataset_version": dataset["version"],
+        "dataset_sha256": hashlib.sha256(dataset_path.read_bytes()).hexdigest(),
+        "predictions_sha256": hashlib.sha256(predictions_path.read_bytes()).hexdigest(),
+        "total": len(PREDICTIONS),
+        "cases": [
+            {"id": row["id"], "parsed": bool(row["intents"]),
+             "requests": [{"intent": intent, "goal": "escalate"} for intent in row["intents"]]}
+            for row in PREDICTIONS
+        ],
+    }
+    run_path.write_text(json.dumps(run), encoding="utf-8")
+    return dataset_path, predictions_path, run_path
+
+
+def test_score_files_identifies_model_and_checks_goals(eval_files):
+    report = score_files(*eval_files)
+    assert report["run"]["provider"] == "mock"
+    assert report["run"]["git_sha"] == "a" * 40
+    assert report["mixed_intents"]["routing_accuracy"] == 0
+    assert report["goal_checks"] == [
+        {"id": "D", "intent": "unknown", "expected_goal": "escalate", "observed_goals": ["escalate"], "matches": True},
+    ]
+
+
+@pytest.mark.parametrize(("file_index", "message"), [(0, "Dataset SHA-256"), (1, "Predictions SHA-256")])
+def test_score_files_rejects_replaced_input(eval_files, file_index, message):
+    file = eval_files[file_index]
+    file.write_bytes(file.read_bytes() + b"\n")
+    with pytest.raises(ValueError, match=message):
+        score_files(*eval_files)
+
+
+def test_score_files_distinguishes_wrong_goal_from_unrecorded_goal(eval_files):
+    run_path = eval_files[2]
+    run = json.loads(run_path.read_bytes())
+    mixed = run["cases"][0]
+    mixed["requests"][0]["goal"] = "clarify"
+    run_path.write_text(json.dumps(run), encoding="utf-8")
+    assert score_files(*eval_files)["goal_checks"][0]["matches"] is False
+
+    del mixed["requests"]
+    run_path.write_text(json.dumps(run), encoding="utf-8")
+    assert score_files(*eval_files)["goal_checks"][0]["matches"] is None
+
+
+def test_score_files_rejects_intents_from_another_run(eval_files):
+    run_path = eval_files[2]
+    run = json.loads(run_path.read_bytes())
+    run["cases"][0]["requests"][0]["intent"] = "check_balance"
+    run_path.write_text(json.dumps(run), encoding="utf-8")
+    with pytest.raises(ValueError, match="Run report intents do not match D"):
+        score_files(*eval_files)

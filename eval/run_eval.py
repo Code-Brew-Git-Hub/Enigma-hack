@@ -3,8 +3,10 @@
 import argparse
 from collections import Counter
 from dataclasses import dataclass
+import hashlib
 import json
 from pathlib import Path
+import re
 
 
 ROUTES = {"self", "clarify", "handoff"}
@@ -85,6 +87,13 @@ def score(dataset: dict, prediction_rows: list[dict]) -> dict:
     single_route_matches = 0
     mixed_route_matches = 0
     mixed_intent_matches = 0
+    mixed_outcomes = {
+        (True, True): "both_match",
+        (True, False): "only_route_differs",
+        (False, True): "only_intents_differ",
+        (False, False): "both_differ",
+    }
+    mixed_case_ids: dict[str, list[str]] = {outcome: [] for outcome in mixed_outcomes.values()}
     unclassified = 0
 
     for case_id, expected in (singles | mixed).items():
@@ -103,6 +112,7 @@ def score(dataset: dict, prediction_rows: list[dict]) -> dict:
             intent_matches = set(actual.intents) == set(expected.intents)
             mixed_intent_matches += intent_matches
             mixed_route_matches += route_matches
+            mixed_case_ids[mixed_outcomes[intent_matches, route_matches]].append(case_id)
 
         if not intent_matches or not route_matches:
             errors.append({
@@ -139,8 +149,67 @@ def score(dataset: dict, prediction_rows: list[dict]) -> dict:
             "exact_intent_set_accuracy": mixed_intent_matches / len(mixed) if mixed else None,
             "routing_accuracy": mixed_route_matches / len(mixed) if mixed else None,
         },
+        "mixed_case_ids": mixed_case_ids,
         "errors": errors,
     }
+
+
+def _verify_run(run: dict, dataset_bytes: bytes, prediction_bytes: bytes, predictions: list[dict]) -> dict:
+    if hashlib.sha256(dataset_bytes).hexdigest() != run["dataset_sha256"]:
+        raise ValueError("Dataset SHA-256 does not match the run report")
+    if hashlib.sha256(prediction_bytes).hexdigest() != run["predictions_sha256"]:
+        raise ValueError("Predictions SHA-256 does not match the run report")
+    if run["provider"] not in ("mock", "gigachat") or not isinstance(run["model"], str) or not run["model"].strip():
+        raise ValueError("Run report requires a supported provider and model name")
+    if not re.fullmatch(r"[a-f0-9]{40}", run["git_sha"]) or type(run["git_dirty"]) is not bool:
+        raise ValueError("Run report requires a Git commit SHA and working tree status")
+
+    cases = {case["id"]: case for case in run["cases"]}
+    if run["total"] != len(predictions) or len(run["cases"]) != len(predictions):
+        raise ValueError("Run report case count does not match predictions")
+    if cases.keys() != {row["id"] for row in predictions}:
+        raise ValueError("Run report IDs do not match prediction IDs")
+    for prediction in predictions:
+        case = cases[prediction["id"]]
+        if case["parsed"] is not bool(prediction["intents"]):
+            raise ValueError(f"Run report parsed flag does not match {prediction['id']}")
+        if "requests" in case and [request["intent"] for request in case["requests"]] != prediction["intents"]:
+            raise ValueError(f"Run report intents do not match {prediction['id']}")
+    return cases
+
+
+def _check_goals(dataset: dict, cases: dict) -> list[dict]:
+    checks = []
+    for row in dataset.get("mixed_intents", []):
+        case = cases[row["id"]]
+        for intent, expected in row.get("expected_goals", {}).items():
+            observed = [request["goal"] for request in case.get("requests", []) if request["intent"] == intent]
+            checks.append({
+                "id": row["id"],
+                "intent": intent,
+                "expected_goal": expected,
+                "observed_goals": observed,
+                "matches": observed == [expected] if "requests" in case else None,
+            })
+    return checks
+
+
+def score_files(dataset_path: Path, predictions_path: Path, run_path: Path | None = None) -> dict:
+    dataset_bytes = dataset_path.read_bytes()
+    prediction_bytes = predictions_path.read_bytes()
+    dataset = json.loads(dataset_bytes)
+    predictions = json.loads(prediction_bytes)
+    report = score(dataset, predictions)
+    if run_path is not None:
+        run = json.loads(run_path.read_bytes())
+        cases = _verify_run(run, dataset_bytes, prediction_bytes, predictions)
+        if run["dataset_version"] != report["dataset_version"]:
+            raise ValueError("Dataset version does not match the run report")
+        report["run"] = {key: run[key] for key in (
+            "provider", "model", "git_sha", "git_dirty", "dataset_sha256", "predictions_sha256",
+        )}
+        report["goal_checks"] = _check_goals(dataset, cases)
+    return report
 
 
 def main() -> None:
@@ -150,13 +219,11 @@ def main() -> None:
         "--predictions", type=Path, required=True,
         help='JSON array of {"id":"BAL-01","intents":["check_balance"],"decision":"self"}',
     )
+    parser.add_argument("--run", type=Path, help="Verify the collector's run.json and include model and goal checks")
     parser.add_argument("--output", type=Path, help="Optional path for the JSON report")
     args = parser.parse_args()
     try:
-        report = score(
-            json.loads(args.dataset.read_text(encoding="utf-8-sig")),
-            json.loads(args.predictions.read_text(encoding="utf-8-sig")),
-        )
+        report = score_files(args.dataset, args.predictions, args.run)
         output = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
         if args.output:
             args.output.write_text(output, encoding="utf-8")

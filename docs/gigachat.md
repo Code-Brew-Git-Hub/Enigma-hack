@@ -75,7 +75,7 @@ python backend/scripts/verify_stand_readonly.py --provider gigachat --all-eight 
 
 ```sh
 python backend/scripts/collect_dialogue_predictions.py --provider gigachat --dataset holdout.json --output predictions.json --report run.json
-python eval/run_eval.py --dataset holdout.json --predictions predictions.json
+python eval/run_eval.py --dataset holdout.json --predictions predictions.json --run run.json --output metrics.json
 ```
 
 Для проверки скрипта на синтетическом примере используйте `--provider mock`.
@@ -86,7 +86,11 @@ python eval/run_eval.py --dataset holdout.json --predictions predictions.json
 остаётся в файле с пустым `intents` и `decision: null`.
 Для независимого пересчёта передайте оба файла. `run.json` содержит SHA
 проверенного коммита, признак локальных изменений, версию модели, хеши
-выборки, промпта и предсказаний.
+выборки, промпта и предсказаний. Параметр `--run` проверяет хеши файлов и
+совпадение ID, сохраняет источник предсказаний в отчёте с метриками
+и отдельно сверяет цели, заданные в `expected_goals`.
+Поле `mixed_case_ids` показывает ID по сочетаниям совпадений намерений
+и маршрута, включая случаи, где распознаны все темы, а маршрут отличается.
 
 ## Официальные источники
 
