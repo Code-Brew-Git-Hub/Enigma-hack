@@ -1,5 +1,6 @@
 from typing import Literal, TypedDict
 
+from .charges import ChargeOperation, describe_charge
 from .privacy import PHONE_NUMBER, redact_sensitive_values
 from .routing import DialogueRoute
 
@@ -28,11 +29,13 @@ def build_handoff_payload(
     *,
     redacted_question: str | None = None,
     detalization_result: DetalizationResult | None = None,
+    verified_charge: ChargeOperation | None = None,
 ) -> HandoffPayload:
     """Prepare a refund handoff from the route and the server's recorded checks.
 
     Use a question with personal details removed, or omit it if unavailable.
-    Pass a detail result only after the server attempted that check.
+    Pass a detail result only after the server attempted that check. Use a
+    verified charge only after the server matched it in the current session.
     """
     if route.decision != "handoff" or route.next_step != "offer_handoff" or len(route.requests) != 1:
         raise ValueError("An operator handoff requires a single selected request")
@@ -41,9 +44,14 @@ def build_handoff_payload(
     if (request.intent, request.goal) != ("dispute_charge", "refund"):
         raise ValueError("This payload builder supports refund requests")
 
-    checked = []
-    if detalization_result is not None:
-        checked.append(_DETALIZATION_NOTES[detalization_result])
+    if verified_charge is not None:
+        if detalization_result not in (None, "matched"):
+            raise ValueError("A verified charge requires a matching detail result")
+        checked = [describe_charge(verified_charge)]
+    elif detalization_result is not None:
+        checked = [_DETALIZATION_NOTES[detalization_result]]
+    else:
+        checked = []
 
     question = redact_sensitive_values(redacted_question or "")
     question = PHONE_NUMBER.sub("[скрыто]", question).strip()[:_QUESTION_LIMIT]

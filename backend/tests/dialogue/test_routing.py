@@ -284,3 +284,25 @@ def test_new_topic_after_clarification_uses_the_model(text):
 
     assert route.next_step == "diagnose_internet"
     assert route.clarification is None
+
+
+def test_unrelated_reply_uses_the_model_and_clears_the_previous_question():
+    route = run_turn(
+        "Объясни правила шахмат",
+        lambda _: model_response({"intent": "unknown", "goal": "clarify", "slots": {}}),
+        pending_clarification="balance_or_data",
+    )
+    assert (route.decision, route.next_step, route.clarification) == ("clarify", "ask", None)
+
+
+def test_mixed_reply_does_not_use_the_short_balance_choice():
+    route = run_turn(
+        "Деньги и ещё интернет не работает",
+        lambda _: model_response(
+            {"intent": "check_balance", "goal": "read", "slots": {}},
+            {"intent": "internet_not_working", "goal": "diagnose", "slots": {}},
+        ),
+        pending_clarification="balance_or_data",
+    )
+    assert (route.decision, route.next_step, route.clarification) == ("clarify", "ask", None)
+    assert route.question == "Какой вопрос разобрать первым?"

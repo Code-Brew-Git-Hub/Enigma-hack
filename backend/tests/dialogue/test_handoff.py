@@ -1,5 +1,8 @@
+from datetime import date
+
 import pytest
 
+from app.dialogue.charges import ChargeOperation, ChargePeriod, build_charge_reply
 from app.dialogue.handoff import build_handoff_payload
 from app.dialogue.routing import DialogueRoute, ParsedRequest, RequestSlots
 
@@ -60,3 +63,21 @@ def test_clarification_does_not_build_a_handoff():
 
     with pytest.raises(ValueError, match="requires a single selected request"):
         build_handoff_payload(route)
+
+
+def test_refund_uses_only_the_matched_charge_facts(refund_route):
+    day = date(2026, 12, 4)
+    operation = ChargeOperation(
+        id="synthetic-debit", occurred_on=day, amount_kopecks=7900, description="подписка Кино"
+    )
+    chosen = build_charge_reply(ChargePeriod(day, day), [operation], selected_id="synthetic-debit")
+    assert chosen.operation is not None
+
+    payload = build_handoff_payload(
+        refund_route, redacted_question="Верните 100 рублей за подписку", verified_charge=chosen.operation,
+    )
+
+    assert payload["checked"] == ["04.12.2026 списано 79,00 ₽. Назначение операции — подписка Кино."]
+    assert "100" not in payload["summary"]
+    with pytest.raises(ValueError, match="verified charge requires a matching"):
+        build_handoff_payload(refund_route, detalization_result="not_found", verified_charge=chosen.operation)
