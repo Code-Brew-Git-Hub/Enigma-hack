@@ -52,6 +52,27 @@ def test_package_followup_uses_current_session_without_model(monkeypatch):
     assert result["cards"][0]["remaining_internet_bytes"] == 2_500_000_000
 
 
+@pytest.mark.parametrize("token,expected", [
+    ("demo-package-positive", 2_500_000_000),
+    ("demo-package-zero", 0),
+    ("demo-missing", None),
+])
+def test_mixed_package_selection_keeps_current_session_and_skips_provider(monkeypatch, token, expected):
+    with TestClient(main.app) as client:
+        response = client.post("/api/chat", json={"text": "Баланс и остаток пакета"},
+                               headers={"Authorization": "Bearer " + token})
+        assert response.status_code == 200
+        prompt = [json.loads(line) for line in response.text.splitlines()][-1]
+        assert "2. Проверить остаток пакета" in prompt["message"]
+
+        def forbidden():
+            raise AssertionError("Mixed package selection configured a provider")
+
+        monkeypatch.setattr(main, "model_connection", forbidden)
+        result = request_package(client, token, "2")[-1]
+    assert result["cards"][0]["remaining_internet_bytes"] == expected
+
+
 def test_package_read_failure_has_terminal_error_not_zero(monkeypatch):
     async def unavailable(session):
         raise OSError("private upstream failure")

@@ -2,17 +2,31 @@ from datetime import date
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 NonNegativeInt = Annotated[int, Field(ge=0)]
 DiagnosisReason = Annotated[int, Field(ge=1, le=8)]
 
 
+class ChargeSelection(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+
+    choice_set_id: str = Field(min_length=1, max_length=160)
+    operation_id: str = Field(min_length=1, max_length=160)
+
+
 class ChatRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    text: str = Field(min_length=1, max_length=2000)
+    text: str | None = Field(default=None, min_length=1, max_length=2000)
+    charge_selection: ChargeSelection | None = None
+
+    @model_validator(mode="after")
+    def exactly_one_input(self):
+        if (self.text is None) == (self.charge_selection is None):
+            raise ValueError("Provide either text or charge_selection")
+        return self
 
 
 class BalanceCard(BaseModel):
@@ -58,6 +72,34 @@ class ResultEvent(TurnEvent):
     decision: Literal["self", "clarify", "handoff"]
     cards: list[BalanceCard | DiagnosisCard | PackageCard] = Field(default_factory=list)
     message: str | None = None
+
+
+class ChargeChoice(BaseModel):
+    id: str
+    occurred_on: date
+    amount_kopecks: Annotated[int, Field(gt=0)]
+    description: str
+
+
+class ChargeState(BaseModel):
+    status: Literal["clarify_period", "clarify_amount", "choose_operation", "invalid_selection", "matched", "empty_period", "not_found"]
+    choice_set_id: str | None = None
+    choices: list[ChargeChoice] = Field(default_factory=list)
+
+
+class ChargeEvent(ResultEvent):
+    mode: Literal["simulator"] = "simulator"
+    charge: ChargeState
+
+
+class HandoffState(BaseModel):
+    status: Literal["accepted", "rejected", "unknown"]
+    id: str | None = None
+
+
+class HandoffEvent(ResultEvent):
+    mode: Literal["simulator"] = "simulator"
+    handoff: HandoffState
 
 
 class ErrorDetail(BaseModel):

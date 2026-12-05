@@ -1,4 +1,4 @@
-"""Measure local HTTP streaming and read-only stand stages; no billing actions."""
+"""Measure local HTTP streaming in simulator or read-only stand mode."""
 
 import argparse
 import hashlib
@@ -26,7 +26,7 @@ def summary(values):
             "min_ms": round(ordered[0], 3), "max_ms": round(ordered[-1], 3)}
 
 
-def benchmark(samples):
+def stand_access():
     config = settings()
     started = perf_counter()
     with httpx.Client(base_url="https://hackathon.motivtelecom.ru", timeout=20, follow_redirects=False) as auth:
@@ -34,9 +34,20 @@ def benchmark(samples):
                              data={"grant_type": "password", "username": "9000000003", "password": "motiv2026"})
     if response.status_code != 200:
         raise RuntimeError("Authentication failed")
-    token = response.json()["access_token"]
-    oauth_ms = (perf_counter() - started) * 1000
-    env = dict(os.environ, BILLING_MODE="stand", MODEL_PROVIDER="mock", MODEL_BASE_URL="", MODEL_NAME="", MODEL_API_KEY="")
+    return response.json()["access_token"], round((perf_counter() - started) * 1000, 3)
+
+
+def benchmark(samples, mode="stand"):
+    if mode == "stand":
+        token, oauth_ms = stand_access()
+        transport = "Real loopback HTTP to temporary Uvicorn; live stand GET /profile"
+        external_calls = ["POST /oauth/token", "GET /profile"]
+    else:
+        token, oauth_ms = "demo-diag-status-3", None
+        transport = "Real loopback HTTP to temporary Uvicorn; synthetic billing snapshot"
+        external_calls = []
+    env = dict(os.environ, BILLING_MODE=mode, MODEL_PROVIDER="mock", PYTHONDONTWRITEBYTECODE="1",
+               MODEL_BASE_URL="", MODEL_NAME="", MODEL_API_KEY="")
     git_env = {key: value for key, value in env.items() if not key.startswith("GIT_CONFIG_")}
     revision = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], env=git_env, text=True).strip()
     dirty = bool(subprocess.check_output(["git", "-C", str(ROOT), "status", "--porcelain"], env=git_env, text=True).strip())
@@ -68,6 +79,7 @@ def benchmark(samples):
                 for index in range(samples):
                     start = perf_counter()
                     first = None
+                    progress = None
                     result = None
                     with client.stream("POST", "/api/chat", json={"text": "Не работает интернет"},
                                        headers={"Authorization": "Bearer " + token}) as answer:
@@ -79,13 +91,17 @@ def benchmark(samples):
                                 continue
                             first = first if first is not None else (perf_counter() - start) * 1000
                             event = json.loads(line)
+                            if event["type"] == "progress" and progress is None:
+                                progress = (perf_counter() - start) * 1000
                             if event["type"] == "result":
                                 result = event
                     total = (perf_counter() - start) * 1000
                     if result is None or result["diagnosis"]["reason"] != 3:
                         raise RuntimeError("Unexpected result")
                     rows.append({"sample": index + 1, "headers_ms": round(headers_ms, 3),
-                                 "first_event_ms": round(first, 3), "complete_ms": round(total, 3),
+                                 "first_event_ms": round(first, 3),
+                                 "first_progress_ms": round(progress, 3) if progress is not None else None,
+                                 "complete_ms": round(total, 3),
                                  "turn_id": result["turn_id"]})
                     print(f"sample {index + 1}/{samples}: {total:.1f} ms", file=sys.stderr, flush=True)
         finally:
@@ -99,26 +115,27 @@ def benchmark(samples):
                     if row["turn_id"] == match[2]:
                         row[match[1] + "_ms"] = float(match[3])
     stages = {}
-    for name in ("headers_ms", "first_event_ms", "complete_ms", "profile_resolved_ms", "routing_finished_ms", "rules_finished_ms"):
-        values = [row[name] for row in rows if name in row]
+    for name in ("headers_ms", "first_event_ms", "first_progress_ms", "complete_ms",
+                 "profile_resolved_ms", "routing_finished_ms", "rules_finished_ms"):
+        values = [row[name] for row in rows if row.get(name) is not None]
         if values:
             stages[name] = summary(values)
     return {"revision": revision, "dirty": dirty, "backend_source_sha256": fingerprint.hexdigest(),
-            "mode": "stand", "routing": "mock", "oauth_once_ms": round(oauth_ms, 3),
-            "transport": "Real loopback HTTP to temporary Uvicorn; live stand GET /profile",
-            "sample_policy": "Sequential requests; sample 1 is cold; small descriptive sample, not a production percentile",
-            "allowed_external_calls": ["POST /oauth/token", "GET /profile"], "stages": stages, "samples": rows}
+            "mode": mode, "routing": "mock", "oauth_once_ms": oauth_ms, "transport": transport,
+            "sample_policy": "Sequential requests on one HTTP client after readiness; small descriptive sample",
+            "allowed_external_calls": external_calls, "stages": stages, "samples": rows}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--mode", choices=("stand", "simulator"), default="stand")
     parser.add_argument("--samples", type=int, default=10)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if not 1 <= args.samples <= 30:
         parser.error("samples must be between 1 and 30")
     try:
-        report = benchmark(args.samples)
+        report = benchmark(args.samples, args.mode)
         args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         print(json.dumps(report["stages"], indent=2))
     except Exception as error:

@@ -1,6 +1,6 @@
 """Short-lived clarification state for a single server process.
 
-Only a token fingerprint, a verified subject and a clarification kind are kept.
+Only a token fingerprint, a verified subject and validated clarification context are kept.
 Turn generations prevent a late routing result from restoring obsolete state.
 """
 
@@ -11,6 +11,7 @@ from threading import Lock
 from time import monotonic
 
 from .dialogue.clarification import ClarificationKind
+from .dialogue.routing import ParsedRequest
 
 
 @dataclass(frozen=True)
@@ -19,6 +20,7 @@ class _State:
     generation: int
     expires: float
     pending: ClarificationKind | None = None
+    mixed_requests: tuple[ParsedRequest, ...] = ()
 
 
 def session_fingerprint(authorization: str, mode: str) -> str:
@@ -36,7 +38,7 @@ class DialogueStateStore:
         self._generation = 0
         self._lock = Lock()
 
-    def begin(self, key: str, subject: str) -> tuple[int, ClarificationKind | None]:
+    def begin(self, key: str, subject: str) -> tuple[int, ClarificationKind | None, tuple[ParsedRequest, ...]]:
         """Consume the previous question once, before routing the new turn."""
         with self._lock:
             now = self._clock()
@@ -44,15 +46,19 @@ class DialogueStateStore:
                 del self._states[expired]
             previous = self._states.pop(key, None)
             pending = previous.pending if previous and previous.subject == subject else None
+            mixed = previous.mixed_requests if previous and previous.subject == subject else ()
             self._generation += 1
             generation = self._generation
             self._states[key] = _State(subject, generation, now + self._ttl)
             while len(self._states) > self._limit:
                 self._states.popitem(last=False)
-            return generation, pending
+            return generation, pending, tuple(request.model_copy(deep=True) for request in mixed)
 
-    def remember(self, key: str, generation: int, pending: ClarificationKind | None) -> None:
+    def remember(self, key: str, generation: int, pending: ClarificationKind | None,
+                 mixed_requests: tuple[ParsedRequest, ...] = ()) -> None:
         with self._lock:
             current = self._states.get(key)
             if current and current.generation == generation and current.expires > self._clock():
-                self._states[key] = _State(current.subject, generation, current.expires, pending)
+                # Keep the displayed ordering; callers cannot mutate saved parameters.
+                mixed = tuple(request.model_copy(deep=True) for request in mixed_requests) if pending is None else ()
+                self._states[key] = _State(current.subject, generation, current.expires, pending, mixed)

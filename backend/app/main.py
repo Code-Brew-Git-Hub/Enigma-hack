@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from .billing.simulator import read_balance, read_snapshot
 from .billing import stand
+from .charge_execution import ChargeExecution
 from .contracts import (
     AcceptedEvent,
     BalanceCard,
@@ -28,7 +29,7 @@ from .contracts import (
 )
 from .diagnosis_card import build_diagnosis_card
 from .dialogue.routing import route_text
-from .dialogue.clarification import resolve_clarification
+from .dialogue.clarification import resolve_clarification, resolve_request_ordinal
 from .dialogue_state import DialogueStateStore, session_fingerprint
 from .model_client import ModelConnection, model_connection
 from .rules.internet import diagnose_internet
@@ -37,6 +38,7 @@ from .session import DemoSession, resolve_demo_session
 @asynccontextmanager
 async def lifespan(application):
     application.state.dialogue_states = DialogueStateStore()
+    application.state.charge_execution = ChargeExecution()
     application.state.stand_connection = None
     if os.getenv("BILLING_MODE", "simulator") == "stand":
         async with stand.client() as connection:
@@ -51,28 +53,52 @@ async def lifespan(application):
 
 app = FastAPI(title="EnigmaHack — сервер поддержки", lifespan=lifespan)
 app.state.dialogue_states = DialogueStateStore()
+app.state.charge_execution = ChargeExecution()
 audit = logging.getLogger("uvicorn.error").getChild("enigma.billing")
 
 async def stream_chat(
-    text: str, session: DemoSession | stand.StandSession, *, turn_id=None,
+    text: str | None, session: DemoSession | stand.StandSession, *, turn_id=None,
     dialogue_states: DialogueStateStore | None = None, session_key: str | None = None,
+    charge_selection=None, charge_execution: ChargeExecution | None = None,
 ) -> AsyncIterator[str]:
     turn_id = turn_id or uuid4()
     mode = "stand" if isinstance(session, stand.StandSession) else "simulator"
     yield AcceptedEvent(turn_id=turn_id, seq=1).model_dump_json() + "\n"
 
-    generation, pending = (None, None)
+    execution = charge_execution or ChargeExecution()
+    session_key = session_key or uuid4().hex
+    execution_turn = execution.begin_turn(session_key, session.subscriber)
+
+    generation, pending, pending_mixed = (None, None, ())
     if dialogue_states is not None and session_key is not None:
-        generation, pending = dialogue_states.begin(session_key, session.subscriber)
+        generation, pending, pending_mixed = dialogue_states.begin(session_key, session.subscriber)
+
+    if charge_selection is not None:
+        if isinstance(session, stand.StandSession):
+            yield ErrorEvent(turn_id=turn_id, seq=2, code="charge_read_failed",
+                             message="Выбор списания на стенде пока недоступен.").model_dump_json() + "\n"
+        else:
+            async for event in execution.select(session_key, session, turn_id, execution_turn, charge_selection):
+                yield event
+        return
+
+    assert text is not None
+    followup = execution.followup(session_key, session.subscriber, text) if mode == "simulator" else None
+    if followup:
+        async for event in execution.find(session_key, session, turn_id, execution_turn, *followup):
+            yield event
+        return
 
     try:
         # A known short answer needs neither provider configuration nor credentials.
         model = (
             ModelConnection(httpx.AsyncClient(), "", "clarification")
-            if resolve_clarification(text, pending) is not None
+            if (resolve_clarification(text, pending) is not None
+                or (pending is None and pending_mixed and resolve_request_ordinal(text) is not None))
             else model_connection()
         )
     except (ValueError, httpx.InvalidURL):
+        execution.clear(session_key, session.subscriber, execution_turn)
         error = ErrorEvent(
             turn_id=turn_id,
             seq=2,
@@ -84,11 +110,13 @@ async def stream_chat(
 
     routing_started = perf_counter()
     async with model.client as client:
-        route = await route_text(text, client=client, model=model.name, pending_clarification=pending)
+        route = await route_text(text, client=client, model=model.name, pending_clarification=pending,
+                                 pending_mixed_requests=pending_mixed)
     if dialogue_states is not None and session_key is not None:
-        dialogue_states.remember(session_key, generation, route.clarification)
-    audit.info("mode=%s event=clarification_updated turn_id=%s pending=%s",
-               mode, turn_id, route.clarification or "none")
+        dialogue_states.remember(session_key, generation, route.clarification,
+                                 route.requests if route.mixed_choices else ())
+    audit.info("mode=%s event=clarification_updated turn_id=%s pending=%s mixed_count=%s",
+               mode, turn_id, route.clarification or "none", len(route.mixed_choices))
     audit.info("mode=%s event=routing_finished turn_id=%s duration_ms=%.3f routing=%s",
                mode, turn_id, (perf_counter() - routing_started) * 1000, model.source)
     if model.metrics is not None:
@@ -97,10 +125,30 @@ async def stream_chat(
                    mode, turn_id, model.source, model.metrics.get("chat_calls"),
                    usage.get("prompt_tokens"), usage.get("completion_tokens"))
 
+    finding_charge = route.decision == "self" and route.next_step == "find_charge"
+    refund_handoff = (route.decision == "handoff" and route.next_step == "offer_handoff"
+                      and len(route.requests) == 1
+                      and (route.requests[0].intent, route.requests[0].goal) == ("dispute_charge", "refund"))
+    if finding_charge:
+        if mode == "stand":
+            yield ErrorEvent(turn_id=turn_id, seq=2, code="charge_read_failed",
+                             message="Детализация стенда пока недоступна.").model_dump_json() + "\n"
+        else:
+            slots = route.requests[0].slots
+            async for event in execution.find(session_key, session, turn_id, execution_turn,
+                                               slots.date_text or None, slots.amount_text or None):
+                yield event
+        return
+    if refund_handoff and mode == "simulator":
+        async for event in execution.handoff(session_key, session, turn_id, execution_turn, route, text):
+            yield event
+        return
+    execution.clear(session_key, session.subscriber, execution_turn)
+
     if route.decision != "self" or route.next_step not in ("read_balance", "diagnose_internet", "read_package"):
         if route.decision == "clarify":
             decision = "clarify"
-            message = route.question
+            message = route.mixed_choice_question or route.question
         else:
             decision = "handoff"
             message = "Этот вопрос пока не могу решить в чате."
@@ -254,6 +302,8 @@ async def chat(
             request.text, session, turn_id=turn_id,
             dialogue_states=http_request.app.state.dialogue_states,
             session_key=session_fingerprint(authorization, mode),
+            charge_selection=request.charge_selection,
+            charge_execution=http_request.app.state.charge_execution,
         ),
         media_type="application/x-ndjson",
         headers={"Cache-Control": "no-store"},
