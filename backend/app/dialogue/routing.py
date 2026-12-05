@@ -7,13 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .intents import (
     ALLOWED_SLOTS, GENERAL_QUESTION, MODEL_INSTRUCTIONS, ROUTES, Decision, Goal, Intent, NextStep,
 )
-
-_PHONE_NUMBER = re.compile(r"(?<!\d)(?:\+?[78][\s().-]*)?(?:\d[ ().-]*){9}\d(?!\d)")
-_SENSITIVE_VALUE = re.compile(
-    r"\b(?:bearer\s+|(?:access_token|refresh_token|client_secret|verify_code)\s*[:=]\s*"
-    r"|(?:смс|sms)[ -]*код\s*[:=]?\s*|код из (?:смс|sms)\s*[:=]?\s*)[^\s,;]+",
-    re.IGNORECASE,
-)
+from .privacy import PHONE_NUMBER, redact_sensitive_values
 
 
 class RequestSlots(BaseModel):
@@ -54,11 +48,11 @@ async def route_text(text: str, *, client: httpx.AsyncClient, model: str) -> Dia
     text = text.strip()
     if not text or re.fullmatch(r"\d{4,8}", text):
         return fallback
-    if _PHONE_NUMBER.search(text):
+    if PHONE_NUMBER.search(text):
         return DialogueRoute(
             "clarify", "ask", question="Могу помочь по счёту, открытому в приложении. Что проверить?"
         )
-    text = _SENSITIVE_VALUE.sub("", text).strip(" ,;\t\n")
+    text = redact_sensitive_values(text, replacement="").strip(" ,;\t\n")
     if not text:
         return fallback
 
