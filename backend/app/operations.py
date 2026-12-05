@@ -57,6 +57,27 @@ class OperationStore:
                                     (state, json.dumps(data, ensure_ascii=False), key, owner, expected))
             return cursor.rowcount == 1
 
+    def claim_service_guard(self, key, owner, offer_id, offer_owner):
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            guard = db.execute("SELECT state, data FROM operations WHERE id=? AND owner=?", (key, owner)).fetchone()
+            if guard and guard["state"] == "unknown":
+                previous = json.loads(guard["data"])
+                expired = db.execute(
+                    "UPDATE operations SET state='expired' WHERE id=? AND owner=? AND kind='service' "
+                    "AND state IN ('code_required', 'invalid_code', 'expired') AND expires<=?",
+                    (previous.get("offer_id"), previous.get("owner"), time()),
+                )
+                if not expired.rowcount:
+                    return False
+            data = json.dumps({"offer_id": offer_id, "owner": offer_owner})
+            db.execute(
+                "INSERT INTO operations VALUES (?,?,?,?,?,?) "
+                "ON CONFLICT(id) DO UPDATE SET state=excluded.state, data=excluded.data",
+                (key, owner, "service_guard", "unknown", data, time()),
+            )
+            return True
+
 
 def store():
     # Persistent volume in Compose; intentionally separate from dialogue reset.
@@ -128,9 +149,7 @@ async def service_step(session, owner, offer_id, *, code=None, cancel=False):
             journal.transition(offer_id, owner, state, "terms_changed")
         elif journal.transition(offer_id, owner, state, "sms_unknown"):
             # A fresh conversation or offer must not bypass an uncertain earlier SMS.
-            journal.create(guard_owner, "service_guard", {}, key=guard_id)
-            claimed = journal.transition(guard_id, guard_owner, "offered", "unknown") or journal.transition(guard_id, guard_owner, "done", "unknown")
-            if not claimed:
+            if not journal.claim_service_guard(guard_id, guard_owner, offer_id, owner):
                 return public_state(journal.get(offer_id, owner))
             audit.info("mode=stand event=service_check_attempt offer_id=%s", offer_id)
             try:
@@ -169,21 +188,24 @@ def public_state(row):
     return {"offer_id": row["id"], "status": row["state"]}
 
 
-async def deliver(session, payload):
+async def deliver(session, payload, *, offer_id):
     # Idempotency follows the subscriber, surviving token refresh and conversation reset.
     owner = "stand:" + session.subscriber
     key = hashlib.sha256((owner + json.dumps(payload, sort_keys=True, ensure_ascii=False)).encode()).hexdigest()
     journal = store()
     journal.create(owner, "handoff", {}, key=key)
     if journal.transition(key, owner, "offered", "unknown"):
+        audit.info("mode=stand event=handoff_attempt offer_id=%s", offer_id)
         try:
             status, result = await post(session, "/handoff", payload)
-            if status == 200 and isinstance(result, dict) and result.get("status") == "accepted" and isinstance(result.get("id"), str):
-                journal.transition(key, owner, "unknown", "accepted", {"id": result["id"][:160]})
+            receipt = result.get("id") if isinstance(result, dict) else None
+            if status == 200 and isinstance(result, dict) and result.get("status") == "accepted" and isinstance(receipt, str) and receipt.strip():
+                journal.transition(key, owner, "unknown", "accepted", {"id": receipt.strip()[:160]})
             elif status == 200 and isinstance(result, dict) and result.get("status") == "rejected":
                 journal.transition(key, owner, "unknown", "rejected")
         except (httpx.HTTPError, ValueError, stand.StandUnavailable):
             pass
     row = journal.get(key, owner)
+    audit.info("mode=stand event=handoff_result offer_id=%s status=%s", offer_id, row["state"])
     from .contracts import HandoffState
     return HandoffState(status=row["state"], id=row["data"].get("id"))

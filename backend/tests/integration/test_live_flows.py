@@ -49,6 +49,8 @@ def live(monkeypatch):
             raise httpx.ReadTimeout("sensitive provider message")
         if outcome == "bad_schema":
             return httpx.Response(200, json={"message": "ok"})
+        if outcome == "blank_receipt":
+            return httpx.Response(200, json={"status": "accepted", "id": "  "})
         if phase == "check":
             return httpx.Response(200, json={"query_id": "synthetic-query"})
         if phase == "confirm":
@@ -228,15 +230,34 @@ def test_handoff_requires_click_and_replays_across_reset(live):
     assert len([r for r in calls if r.url.path == "/handoff"]) == 1
 
 
-def test_unknown_handoff_never_claims_delivery_or_retries(live):
+@pytest.mark.parametrize("outcome", ["bad_schema", "blank_receipt"])
+def test_unknown_handoff_never_claims_delivery_or_retries(live, outcome):
     client, _, calls, behavior = live
     conversation = uuid4()
-    behavior["handoff"] = "bad_schema"
+    behavior["handoff"] = outcome
     card = chat(client, "Передать оператору", conversation)["cards"][0]
     for _ in range(2):
         response = client.post(f"/api/handoffs/{card['offer_id']}/confirm", json={}, headers=headers(conversation))
         assert response.json()["handoff"]["status"] == "unknown"
     assert len([r for r in calls if r.url.path == "/handoff"]) == 1
+
+
+@pytest.mark.parametrize("finish_first_offer", [False, True])
+def test_expired_code_allows_new_offer_without_applying_old_code(live, monkeypatch, finish_first_offer):
+    client, _, calls, _ = live
+    clock = [operations.time()]
+    monkeypatch.setattr(operations, "time", lambda: clock[0])
+    old_conversation = uuid4()
+    old_offer = offer(client, old_conversation)
+    assert step(client, old_conversation, old_offer) == "code_required"
+    clock[0] += 301
+    if finish_first_offer:
+        assert step(client, old_conversation, old_offer, "code", {"code": "123456"}) == "expired"
+    new_conversation = uuid4()
+    new_offer = offer(client, new_conversation)
+    assert step(client, new_conversation, new_offer) == "code_required"
+    assert step(client, old_conversation, old_offer, "code", {"code": "123456"}) == "expired"
+    assert [r.url.path for r in calls if r.method == "POST"] == ["/services/check", "/services/check"]
 
 
 def test_runtime_login_is_opt_in_and_secrets_stay_server_side(live, monkeypatch):

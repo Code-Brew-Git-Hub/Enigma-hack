@@ -485,5 +485,5 @@ async def confirm_handoff(offer_id: str, request: Request):
     row = operations.store().get(offer_id, owner)
     if not row or row["kind"] != "handoff_offer" or row["expires"] <= time():
         raise HTTPException(404)
-    result = await operations.deliver(session, row["data"])
+    result = await operations.deliver(session, row["data"], offer_id=offer_id)
     return JSONResponse({"handoff": result.model_dump()}, headers={"Cache-Control": "no-store"})
