@@ -28,4 +28,24 @@ python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 Этот сервер использует синтетические данные и временный разбор нескольких
 тестовых фраз. Интеграции с моделью и стендом Мотива пока нет.
 
+### Предпросмотр диагностики в WebView
+
+Отправьте `{"text":"Не работает интернет"}` на тот же `POST /api/chat`.
+Выбор снимка зависит от тестовой сессии.
+
+| Тестовый заголовок | Результат |
+|---|---|
+| `Authorization: Bearer demo-diag-status-3` | Абонплата не списалась, причина 3, `top_up_kopecks: 5001` и инструкция про авиарежим. |
+| `Authorization: Bearer demo-diag-status-null` | Причина пока не определена, `reason: null`, `top_up_kopecks: null` и объяснение про неизвестный статус. |
+
+После `accepted` сервер возвращает `result` с `mode: "diagnosis_preview"` и
+карточкой `type: "diagnosis"`. Она содержит `title`, `reason`, `top_up_kopecks`,
+`currency` и `next_step_text`. При `top_up_kopecks: null` сумму и кнопку
+пополнения скрываем. `decision: "handoff"` указывает маршрут и не означает,
+что запрос уже передан оператору.
+
+Ответы подготовлены заранее для проверки экрана. По `turn_id` ищите
+`event=diagnosis_preview` в журнале Uvicorn. Этот режим не вызывает правила
+диагностики или операции оплаты и передачи.
+
 Проверки: `python -m pytest backend/tests/integration`.
