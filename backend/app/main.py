@@ -4,6 +4,7 @@ from collections.abc import AsyncIterator
 from typing import Annotated
 from uuid import uuid4
 
+import httpx
 from fastapi import FastAPI, Header
 from fastapi.responses import JSONResponse, StreamingResponse
 
@@ -20,25 +21,18 @@ from .contracts import (
     ResultEvent,
 )
 from .diagnosis_card import build_diagnosis_card
+from .dialogue.routing import route_text
+from .model_client import model_connection
 from .session import DemoSession, resolve_demo_session
 
 app = FastAPI(title="EnigmaHack — локальный имитатор")
 audit = logging.getLogger("uvicorn.error").getChild("enigma.billing")
 
-_BALANCE_DEMO_PHRASES = {
-    "баланс",
-    "мой баланс",
-    "проверь баланс",
-    "скока денег осталось",
-    "сколько денег осталось",
-}
-
-
 async def stream_chat(text: str, session: DemoSession) -> AsyncIterator[str]:
     turn_id = uuid4()
     yield AcceptedEvent(turn_id=turn_id, seq=1).model_dump_json() + "\n"
 
-    # Temporary demo routing until the team's dialogue component is connected.
+    # Explicit fixture mode stays independent of model availability.
     phrase = " ".join(text.lower().rstrip("?!., ").split())
     if phrase == "не работает интернет" and (preview := diagnosis_preview_for(session)):
         audit.info(
@@ -57,13 +51,29 @@ async def stream_chat(text: str, session: DemoSession) -> AsyncIterator[str]:
         yield result.model_dump_json() + "\n"
         return
 
-    if phrase not in _BALANCE_DEMO_PHRASES:
-        message = (
-            "Деньги или гигабайты?"
-            if phrase == "сколько осталось"
-            else "Могу проверить баланс. Напишите «баланс»."
+    try:
+        model = model_connection()
+    except (ValueError, httpx.InvalidURL):
+        error = ErrorEvent(
+            turn_id=turn_id,
+            seq=2,
+            code="routing_unavailable",
+            message="Не удалось настроить разбор запроса. Попробуйте позже.",
         )
-        result = ResultEvent(turn_id=turn_id, seq=2, decision="clarify", message=message)
+        yield error.model_dump_json() + "\n"
+        return
+
+    async with model.client as client:
+        route = await route_text(text, client=client, model=model.name)
+
+    if route.decision != "self" or route.next_step != "read_balance":
+        if route.decision == "clarify":
+            decision = "clarify"
+            message = route.question
+        else:
+            decision = "handoff"
+            message = "Этот вопрос пока не могу решить в чате."
+        result = ResultEvent(turn_id=turn_id, seq=2, decision=decision, message=message)
         yield result.model_dump_json(exclude_none=True) + "\n"
         return
 
@@ -87,10 +97,11 @@ async def stream_chat(text: str, session: DemoSession) -> AsyncIterator[str]:
             reading.cancel()
 
     audit.info(
-        "mode=simulator event=balance_read turn_id=%s subscriber=%s available=%s",
+        "mode=simulator event=balance_read turn_id=%s subscriber=%s available=%s routing=%s",
         turn_id,
         session.subscriber,
         balance is not None,
+        model.source,
     )
     result = ResultEvent(
         turn_id=turn_id,
