@@ -4,11 +4,14 @@ from dataclasses import dataclass
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
-from .clarification import ClarificationKind, resolve_clarification
+from .clarification import ClarificationKind, resolve_clarification, resolve_request_ordinal
 from .intents import (
     ALLOWED_SLOTS, GENERAL_QUESTION, MODEL_INSTRUCTIONS, ROUTES, Decision, Goal, Intent, NextStep,
 )
 from .privacy import PHONE_NUMBER, redact_sensitive_values
+
+
+_MIXED_QUESTION = "Какой вопрос разобрать первым?"
 
 
 class RequestSlots(BaseModel):
@@ -62,8 +65,13 @@ async def route_text(
     client: httpx.AsyncClient,
     model: str,
     pending_clarification: ClarificationKind | None = None,
+    pending_mixed_requests: tuple[ParsedRequest, ...] = (),
 ) -> DialogueRoute:
-    """Return a route, using pending clarification from the current server session."""
+    """Route a turn with context supplied by the current verified server session.
+
+    Pending mixed requests must come from the previous validated route and
+    retain the order shown to the subscriber.
+    """
     fallback = DialogueRoute("clarify", "ask", question=GENERAL_QUESTION)
     text = text.strip()
     if not text or re.fullmatch(r"\d{4,8}", text):
@@ -79,6 +87,13 @@ async def route_text(
     intent = resolve_clarification(text, pending_clarification)
     if intent is not None:
         return _route_for_request(ParsedRequest(intent=intent, goal="read", slots=RequestSlots()))
+
+    if pending_clarification is None and len(pending_mixed_requests) > 1:
+        index = resolve_request_ordinal(text)
+        if index is not None:
+            if index >= len(pending_mixed_requests):
+                return DialogueRoute("clarify", "ask", pending_mixed_requests, _MIXED_QUESTION)
+            return _route_for_request(pending_mixed_requests[index])
 
     try:
         response = await client.post(
@@ -113,6 +128,6 @@ async def route_text(
             return fallback
 
     if len(requests) > 1:
-        return DialogueRoute("clarify", "ask", requests, "Какой вопрос разобрать первым?")
+        return DialogueRoute("clarify", "ask", requests, _MIXED_QUESTION)
 
     return _route_for_request(requests[0])

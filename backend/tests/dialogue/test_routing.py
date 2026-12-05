@@ -9,14 +9,12 @@ from app.dialogue.intents import Intent, ROUTES
 from app.dialogue.routing import route_text
 
 
-def run_turn(text, handler, *, pending_clarification=None):
+def run_turn(text, handler, **context):
     async def turn():
         async with httpx.AsyncClient(
             base_url="https://model.example/v1", transport=httpx.MockTransport(handler)
         ) as client:
-            return await route_text(
-                text, client=client, model="test-model", pending_clarification=pending_clarification
-            )
+            return await route_text(text, client=client, model="test-model", **context)
 
     return asyncio.run(turn())
 
@@ -97,6 +95,55 @@ def test_multiple_requests_ask_which_to_handle_first():
     assert route.decision == "clarify"
     assert route.question == "Какой вопрос разобрать первым?"
     assert len(route.requests) == 2
+
+
+@pytest.fixture
+def mixed_requests():
+    return run_turn(
+        "Проверьте баланс, а ещё я хочу вернуть 79 ₽",
+        lambda _: model_response(
+            {"intent": "check_balance", "goal": "read", "slots": {}},
+            {"intent": "dispute_charge", "goal": "refund", "slots": {"amount_text": "79 ₽"}},
+        ),
+    ).requests
+
+
+@pytest.mark.parametrize(("reply", "decision", "next_step", "selected"), [
+    ("Первое", "self", "read_balance", 0),
+    (" Второй вопрос! ", "handoff", "offer_handoff", 1),
+])
+def test_ordinal_reply_keeps_the_selected_request(mixed_requests, reply, decision, next_step, selected):
+    def forbidden(_):
+        pytest.fail("A valid ordinal reply must not send requests to the model")
+
+    route = run_turn(reply, forbidden, pending_mixed_requests=mixed_requests)
+
+    assert (route.decision, route.next_step) == (decision, next_step)
+    assert route.requests == (mixed_requests[selected],)
+
+
+def test_unavailable_ordinal_leaves_the_mixed_question_open(mixed_requests):
+    def forbidden(_):
+        pytest.fail("An ordinal outside the given choices must stay local")
+
+    route = run_turn("третье", forbidden, pending_mixed_requests=mixed_requests)
+
+    assert (route.decision, route.next_step) == ("clarify", "ask")
+    assert route.requests == mixed_requests
+
+
+@pytest.mark.parametrize(("text", "use_pending"), [("Первое", False), ("У меня не работает интернет", True)])
+def test_missing_context_or_new_topic_uses_the_model(mixed_requests, text, use_pending):
+    calls = []
+
+    def classify(request):
+        calls.append(json.loads(request.content)["messages"][-1]["content"])
+        return model_response({"intent": "internet_not_working", "goal": "diagnose", "slots": {}})
+
+    route = run_turn(text, classify, pending_mixed_requests=mixed_requests if use_pending else ())
+
+    assert calls == [text]
+    assert route.next_step == "diagnose_internet"
 
 
 def test_request_with_an_explicit_phone_number_stays_local():
