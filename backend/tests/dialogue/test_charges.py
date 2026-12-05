@@ -24,8 +24,11 @@ def charges():
     ("text", "period"),
     [
         ("сегодня", ChargePeriod(TODAY, TODAY)),
+        ("сегодняшнего", ChargePeriod(TODAY, TODAY)),
         ("за вчера", ChargePeriod(YESTERDAY, YESTERDAY)),
+        ("Вчерашнее", ChargePeriod(YESTERDAY, YESTERDAY)),
         ("позавчера", ChargePeriod(DAY_BEFORE, DAY_BEFORE)),
+        ("позавчерашние", ChargePeriod(DAY_BEFORE, DAY_BEFORE)),
         ("04.12.2026", ChargePeriod(YESTERDAY, YESTERDAY)),
         ("2026-12-04", ChargePeriod(YESTERDAY, YESTERDAY)),
         ("с 03.12.2026 по 05.12.2026 включительно", ChargePeriod(DAY_BEFORE, TODAY)),
@@ -52,6 +55,14 @@ def test_ambiguous_amount_offers_both_verified_choices(charges):
     assert chosen.status == "matched"
     assert chosen.operation is not None and chosen.operation.service_name == "Музыка"
     assert chosen.message == "04.12.2026 списано 79,00 ₽. Назначение операции — подписка Музыка."
+
+
+def test_relative_day_from_charge_wording_reaches_operation_selection(charges):
+    period = resolve_charge_period("вчерашнее", today=TODAY)
+    reply = build_charge_reply(period, charges, amount_text="79 ₽")
+
+    assert reply.status == "choose_operation"
+    assert {charge.id for charge in reply.choices} == {"synthetic-film", "synthetic-music"}
 
 
 @pytest.mark.parametrize("selected_id", ["synthetic-package", "id-from-another-session"])
