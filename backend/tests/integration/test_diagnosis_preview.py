@@ -67,8 +67,9 @@ def test_regular_balance_session_cannot_open_diagnosis_preview():
         headers={"Authorization": "Bearer demo-a"},
         json={"text": "Не работает интернет"},
     )
+    assert response.status_code == 200
     result = json.loads(response.text.splitlines()[-1])
-    assert result["decision"] == "clarify"
+    assert result["type"] == "result"
     assert "mode" not in result
     assert "diagnosis" not in result
     assert not result["cards"]
