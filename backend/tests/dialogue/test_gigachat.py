@@ -22,6 +22,27 @@ def completion():
         "content": json.dumps({"requests": [{"intent": "check_balance", "goal": "read", "slots": {}}]})}}]})
 
 
+def test_structured_request_supports_new_intents_goals_and_slots():
+    def handle(request):
+        body = json.loads(request.content)
+        schema = body["response_format"]["schema"]["properties"]["requests"]["items"]["properties"]
+        assert "roaming" in schema["intent"]["enum"]
+        assert "lookup" in schema["goal"]["enum"]
+        assert schema["slots"]["properties"]["country_text"]["maxLength"] == 80
+        parsed_request = {"intent": "roaming", "goal": "lookup", "slots": {"country_text": "Казахстан"}}
+        message = {"content": json.dumps({"requests": [parsed_request]})}
+        return httpx.Response(200, json={"choices": [{"message": message}]})
+
+    async def run():
+        async with GigaChatClient(base_url=API_URL, transport=httpx.MockTransport(handle)) as client:
+            client.structured = True
+            return await route_text("Роуминг: Казахстан", client=client, model="GigaChat-3-Ultra")
+
+    route = asyncio.run(run())
+    assert route.decision == "self"
+    assert route.next_step == "search_kb"
+
+
 def test_oauth_key_is_not_a_bearer_and_token_is_reused_between_clients():
     requests = []
 
