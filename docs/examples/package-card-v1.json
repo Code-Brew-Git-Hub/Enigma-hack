@@ -1,0 +1,216 @@
+{
+  "contract": "package-card-v1",
+  "mode": "simulator",
+  "routing": "mock",
+  "source": "FastAPI TestClient /api/chat; synthetic fixtures, no live stand",
+  "cases": [
+    {
+      "case": "positive",
+      "session_fixture": "demo-package-positive",
+      "request": {
+        "text": "Остаток пакета"
+      },
+      "status": 200,
+      "content_type": "application/x-ndjson",
+      "response": [
+        {
+          "turn_id": "299ad9e5-7e99-4519-b598-2ebca9779089",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "299ad9e5-7e99-4519-b598-2ebca9779089",
+          "seq": 2,
+          "type": "progress",
+          "message": "Проверяю остаток интернет-пакета…"
+        },
+        {
+          "turn_id": "299ad9e5-7e99-4519-b598-2ebca9779089",
+          "seq": 3,
+          "type": "result",
+          "decision": "self",
+          "cards": [
+            {
+              "type": "package",
+              "title": "Остаток интернет-пакета",
+              "remaining_internet_bytes": 2500000000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "zero",
+      "session_fixture": "demo-package-zero",
+      "request": {
+        "text": "Остаток пакета"
+      },
+      "status": 200,
+      "content_type": "application/x-ndjson",
+      "response": [
+        {
+          "turn_id": "0985edf6-ca07-448f-ae00-3b1e44608607",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "0985edf6-ca07-448f-ae00-3b1e44608607",
+          "seq": 2,
+          "type": "progress",
+          "message": "Проверяю остаток интернет-пакета…"
+        },
+        {
+          "turn_id": "0985edf6-ca07-448f-ae00-3b1e44608607",
+          "seq": 3,
+          "type": "result",
+          "decision": "self",
+          "cards": [
+            {
+              "type": "package",
+              "title": "Остаток интернет-пакета",
+              "remaining_internet_bytes": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "unavailable",
+      "session_fixture": "demo-missing",
+      "request": {
+        "text": "Остаток пакета"
+      },
+      "status": 200,
+      "content_type": "application/x-ndjson",
+      "response": [
+        {
+          "turn_id": "cf4ade67-46d8-4f1f-a4ae-1c09914e7b21",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "cf4ade67-46d8-4f1f-a4ae-1c09914e7b21",
+          "seq": 2,
+          "type": "progress",
+          "message": "Проверяю остаток интернет-пакета…"
+        },
+        {
+          "turn_id": "cf4ade67-46d8-4f1f-a4ae-1c09914e7b21",
+          "seq": 3,
+          "type": "result",
+          "decision": "self",
+          "cards": [
+            {
+              "type": "package",
+              "title": "Остаток интернет-пакета",
+              "remaining_internet_bytes": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "followup_question",
+      "session_fixture": "demo-package-positive",
+      "request": {
+        "text": "Сколько осталось?"
+      },
+      "status": 200,
+      "content_type": "application/x-ndjson",
+      "response": [
+        {
+          "turn_id": "de345f3e-35fb-4172-892a-4f54fff71a3b",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "de345f3e-35fb-4172-892a-4f54fff71a3b",
+          "seq": 2,
+          "type": "result",
+          "decision": "clarify",
+          "cards": [],
+          "message": "Деньги или гигабайты?"
+        }
+      ]
+    },
+    {
+      "case": "followup_answer",
+      "session_fixture": "demo-package-positive",
+      "request": {
+        "text": "Гигабайты"
+      },
+      "status": 200,
+      "content_type": "application/x-ndjson",
+      "response": [
+        {
+          "turn_id": "33e13914-a12a-483c-a933-21d64479e2e9",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "33e13914-a12a-483c-a933-21d64479e2e9",
+          "seq": 2,
+          "type": "progress",
+          "message": "Проверяю остаток интернет-пакета…"
+        },
+        {
+          "turn_id": "33e13914-a12a-483c-a933-21d64479e2e9",
+          "seq": 3,
+          "type": "result",
+          "decision": "self",
+          "cards": [
+            {
+              "type": "package",
+              "title": "Остаток интернет-пакета",
+              "remaining_internet_bytes": 2500000000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "read_error",
+      "session_fixture": "demo-package-zero",
+      "request": {
+        "text": "Остаток пакета"
+      },
+      "status": 200,
+      "content_type": "application/x-ndjson",
+      "response": [
+        {
+          "turn_id": "0ab16e03-9bf7-41d4-8579-ed29e6fa5967",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "0ab16e03-9bf7-41d4-8579-ed29e6fa5967",
+          "seq": 2,
+          "type": "progress",
+          "message": "Проверяю остаток интернет-пакета…"
+        },
+        {
+          "turn_id": "0ab16e03-9bf7-41d4-8579-ed29e6fa5967",
+          "seq": 3,
+          "type": "error",
+          "code": "billing_unavailable",
+          "message": "Не удалось получить данные счёта. Попробуйте позже."
+        }
+      ]
+    },
+    {
+      "case": "invalid_session",
+      "session_fixture": "invalid",
+      "request": {
+        "text": "Остаток пакета"
+      },
+      "status": 401,
+      "content_type": "application/json",
+      "response": {
+        "error": {
+          "code": "invalid_session",
+          "message": "Сессия недействительна. Откройте чат заново."
+        }
+      }
+    }
+  ]
+}

@@ -17,6 +17,8 @@ _SNAPSHOTS = {
     "A": BillingSnapshot(balance_kopecks=0),
     "B": BillingSnapshot(balance_kopecks=30_000),
     "missing": BillingSnapshot(),
+    "package-positive": BillingSnapshot(remaining_internet_bytes=2_500_000_000),
+    "package-zero": BillingSnapshot(remaining_internet_bytes=0),
     "diag-status-3": _STATUS_3,
     "diag-balance-310": _STATUS_3.model_copy(update={"balance_kopecks": 31_000}, deep=True),
     "diag-status-null": _STATUS_3.model_copy(update={"billing_status": None}, deep=True),

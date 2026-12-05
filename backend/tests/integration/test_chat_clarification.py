@@ -62,9 +62,8 @@ def test_package_followup_reports_unconfirmed_units_and_consumes_question(conver
     client, calls = conversation
     send(client, "Сколько осталось?")
     result = send(client, "Гигабайты")
-    assert result["decision"] == "handoff"
-    assert result["cards"] == []
-    assert result["message"] == "Подтверждённый остаток интернет-пакета пока недоступен."
+    assert result["decision"] == "self"
+    assert result["cards"] == [{"type": "package", "title": "Остаток интернет-пакета", "remaining_internet_bytes": None}]
     assert calls == ["Сколько осталось?"]
     send(client, "Гигабайты")
     assert calls[-1] == "Гигабайты"
