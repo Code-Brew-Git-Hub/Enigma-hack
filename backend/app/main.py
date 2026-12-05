@@ -181,6 +181,12 @@ async def stream_chat(
         return
     execution.clear(session_key, session.subscriber, execution_turn)
 
+    if route.next_step == "search_kb" and route.requests[0].intent == "roaming":
+        country = route.requests[0].slots.country_text
+        message = f"Понял: вопрос о роуминге, страна — «{country}». Сейчас не могу проверить условия Мотива для этой страны."
+        yield ResultEvent(turn_id=turn_id, seq=2, decision="handoff", message=message).model_dump_json() + "\n"
+        return
+
     if route.decision == "self" and route.next_step == "offer_service_change" and mode == "stand":
         parsed = route.requests[0]
         name = " ".join(parsed.slots.service_text.casefold().split())

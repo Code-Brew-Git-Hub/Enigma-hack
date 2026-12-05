@@ -1,4 +1,5 @@
 import json
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -6,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from app import main
 from app.billing import stand
+from app.dialogue.intents import SCOPE_REPLIES
 from app.dialogue_state import DialogueStateStore
 from app.model_client import ModelConnection
 
@@ -54,6 +56,52 @@ def send(client, text, token="demo-a"):
     assert [event["seq"] for event in events] == list(range(1, len(events) + 1))
     assert len({event["turn_id"] for event in events}) == 1
     return events[-1]
+
+
+def test_scope_and_roaming_followup_stay_bound_to_the_conversation(monkeypatch):
+    seen = []
+
+    def completion(request):
+        instructions, reply = json.loads(request.content)["messages"]
+        text = reply["content"]
+        roaming_context = "тема предыдущего сообщения — роуминг" in instructions["content"]
+        seen.append((text, roaming_context))
+        if text == "Посоветуй фильм":
+            intents = [("unknown", "out_of_scope", {"service_text": ""})]
+        elif text == "Погода и мой баланс":
+            intents = [("unknown", "out_of_scope", {}), ("check_balance", "read", {})]
+        elif text == "Сколько стоит роуминг?":
+            intents = [("roaming", "lookup", {})]
+        elif text == "А в Турции?" and roaming_context:
+            intents = [("roaming", "lookup", {"country_text": "Турции"})]
+        else:
+            intents = [("unknown", "clarify", {})]
+        body = {"requests": [{"intent": intent, "goal": goal, "slots": slots}
+                             for intent, goal, slots in intents], "scope_reply": SCOPE_REPLIES[1]}
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(body)}}]})
+
+    monkeypatch.setattr(main, "model_connection", lambda: ModelConnection(
+        httpx.AsyncClient(base_url="https://model.invalid/", transport=httpx.MockTransport(completion)),
+        "test", "mock",
+    ))
+
+    def ask(client, thread, text):
+        response = client.post("/api/chat", json={"conversation_id": str(thread), "text": text},
+                               headers={"Authorization": "Bearer demo-a"})
+        return json.loads(response.text.splitlines()[-1])
+
+    with TestClient(main.app) as client:
+        thread, another = uuid4(), uuid4()
+        assert ask(client, thread, "Посоветуй фильм")["message"] == SCOPE_REPLIES[1]
+        assert ask(client, thread, "Помогите")["message"] != SCOPE_REPLIES[1]
+        assert ask(client, thread, "Погода и мой баланс")["cards"][0]["type"] == "balance"
+        assert ask(client, thread, "Сколько стоит роуминг?")["message"] == "О какой стране хотите узнать?"
+        assert "роуминге" not in ask(client, another, "А в Турции?")["message"]
+        assert "«Турции»" in ask(client, thread, "А в Турции?")["message"]
+        ask(client, thread, "Посоветуй фильм")
+        assert "роуминге" not in ask(client, thread, "А в Турции?")["message"]
+
+    assert [flag for text, flag in seen if text == "А в Турции?"] == [False, True, False]
 
 
 @pytest.mark.parametrize("token,amount", [("demo-a", 0), ("demo-b", 30000), ("demo-missing", None)])

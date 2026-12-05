@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .clarification import ClarificationKind, resolve_clarification, resolve_request_ordinal
 from .intents import (
-    ALLOWED_SLOTS, GENERAL_QUESTION, MODEL_INSTRUCTIONS, ROUTES, Decision, Goal, Intent, NextStep,
+    ALLOWED_SLOTS, GENERAL_QUESTION, MODEL_INSTRUCTIONS, ROUTES, SCOPE_REPLIES, Decision, Goal, Intent, NextStep,
 )
 from .privacy import PHONE_NUMBER, redact_sensitive_values
 
@@ -33,6 +33,7 @@ class ParsedTurn(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     requests: list[ParsedRequest] = Field(min_length=1, max_length=3)
+    scope_reply: str | None = Field(default=None, max_length=160)
 
 
 @dataclass(frozen=True)
@@ -56,12 +57,14 @@ class DialogueRoute:
 def _route_for_request(request: ParsedRequest) -> DialogueRoute:
     route = ROUTES[request.intent, request.goal]
     missing_questions = [question for name, question in route.required_slots if not getattr(request.slots, name)]
+    clarification = "roaming_context" if request.intent == "roaming" else None
     if missing_questions:
         question = missing_questions[0] if len(missing_questions) == 1 else route.question
-        return DialogueRoute("clarify", "ask", (request,), question)
+        return DialogueRoute("clarify", "ask", (request,), question, clarification)
 
     question = route.question if route.decision == "clarify" else None
-    clarification = "balance_or_data" if request.goal == "clarify_balance_or_data" else None
+    if request.goal == "clarify_balance_or_data":
+        clarification = "balance_or_data"
     return DialogueRoute(route.decision, route.next_step, (request,), question, clarification)
 
 
@@ -111,13 +114,22 @@ async def route_text(
                 return _route_for_request(pending_mixed_requests[index])
             return prompt
 
+    instructions = MODEL_INSTRUCTIONS
+    if pending_clarification == "roaming_context":
+        instructions += (
+            "\nПодтверждённая тема предыдущего сообщения — роуминг. "
+            "Если реплика продолжает эту тему и называет только страну, используй roaming/lookup. "
+            "Например, «А в Турции?» → roaming/lookup, country_text=«Турции». "
+            "При явной новой теме классифицируй её без этого контекста."
+        )
+
     try:
         response = await client.post(
             "chat/completions",
             json={
                 "model": model,
                 "messages": [
-                    {"role": "system", "content": MODEL_INSTRUCTIONS},
+                    {"role": "system", "content": instructions},
                     {"role": "user", "content": text},
                 ],
             },
@@ -135,6 +147,8 @@ async def route_text(
     for request in requests:
         if (request.intent, request.goal) not in ROUTES:
             return fallback
+        if request.goal == "out_of_scope":
+            continue
         slots = request.slots.model_dump(exclude_unset=True)
         if any(
             name not in ALLOWED_SLOTS.get(request.intent, ())
@@ -143,7 +157,11 @@ async def route_text(
         ):
             return fallback
 
-    if len(requests) > 1:
-        return _ask_which_request(requests)
-
-    return _route_for_request(requests[0])
+    in_scope = tuple(request for request in requests if request.goal != "out_of_scope")
+    if not in_scope:
+        message = parsed.scope_reply if parsed.scope_reply in SCOPE_REPLIES else SCOPE_REPLIES[0]
+        out_of_scope = ParsedRequest(intent="unknown", goal="out_of_scope", slots=RequestSlots())
+        return DialogueRoute("clarify", "stay_in_chat", (out_of_scope,), message)
+    if len(in_scope) > 1:
+        return _ask_which_request(in_scope)
+    return _route_for_request(in_scope[0])

@@ -17,7 +17,7 @@ from weakref import WeakKeyDictionary
 
 import httpx
 
-from .dialogue.intents import Goal, Intent
+from .dialogue.intents import Goal, Intent, SCOPE_REPLIES
 from .dialogue.routing import RequestSlots
 
 API_URL = "https://api.giga.chat/v1/"
@@ -91,7 +91,8 @@ class GigaChatAuth(httpx.Auth):
 
 PARSE_SCHEMA = {
     "type": "object", "additionalProperties": False, "required": ["requests"],
-    "properties": {"requests": {"type": "array", "minItems": 1, "maxItems": 3, "items": {
+    "properties": {"scope_reply": {"type": "string", "enum": list(SCOPE_REPLIES)},
+                   "requests": {"type": "array", "minItems": 1, "maxItems": 3, "items": {
         "type": "object", "additionalProperties": False, "required": ["intent", "goal", "slots"],
         "properties": {
             "intent": {"type": "string", "enum": list(get_args(Intent))},

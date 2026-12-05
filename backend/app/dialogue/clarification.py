@@ -3,7 +3,7 @@ from typing import Literal
 from .intents import Intent
 
 
-ClarificationKind = Literal["balance_or_data"]
+ClarificationKind = Literal["balance_or_data", "roaming_context"]
 
 _BALANCE_OR_DATA: dict[str, Intent] = {
     "деньги": "check_balance",
