@@ -34,6 +34,18 @@ def test_preview_is_selected_by_session_and_labeled(caplog):
         assert result["mode"] == "diagnosis_preview"
         assert accepted["turn_id"] == result["turn_id"]
         card = result["cards"][0]
+        diagnosis = result["diagnosis"]
+        assert diagnosis == {
+            "reason": reason,
+            "checked_facts": (
+                [{"field": "remaining_internet_bytes", "value": 0}]
+                if status is None
+                else [{"field": "billing_status", "value": 3}]
+            ),
+            "top_up_kopecks": amount,
+            "next_step": None if status is None else "top_up_then_toggle_airplane_mode",
+            "missing_fact": "billing_status" if status is None else None,
+        }
         assert card["type"] == "diagnosis"
         assert card["reason"] == reason
         assert card["top_up_kopecks"] == amount
@@ -58,4 +70,5 @@ def test_regular_balance_session_cannot_open_diagnosis_preview():
     result = json.loads(response.text.splitlines()[-1])
     assert result["decision"] == "clarify"
     assert "mode" not in result
+    assert "diagnosis" not in result
     assert not result["cards"]
