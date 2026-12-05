@@ -24,7 +24,7 @@ _INTERNET_FAILURE = re.compile(
 class ModelConnection:
     client: httpx.AsyncClient
     name: str
-    source: Literal["mock", "configured", "gigachat"]
+    source: Literal["mock", "configured", "gigachat", "clarification"]
     metrics: dict | None = None
 
 
