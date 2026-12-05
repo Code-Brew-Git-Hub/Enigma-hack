@@ -1,5 +1,5 @@
 import React from 'react';
-import { formatBalance } from '../api/chat.js';
+import { formatBalance, formatPackage } from '../api/chat.js';
 
 export function ChatMessage({ message, busy, onAction }) {
   const { type, actions } = message;
@@ -28,6 +28,16 @@ function MessageContent({ message }) {
       <article className="balance">
         <h2>Баланс</h2>
         <p className={known ? 'amount' : 'missing'}>{formatBalance(message.amount)}</p>
+      </article>
+    );
+  }
+
+  if (message.type === 'package') {
+    const known = Number.isSafeInteger(message.bytes) && message.bytes >= 0;
+    return (
+      <article className="balance">
+        <h2>Остаток интернет-пакета</h2>
+        <p className={known ? 'amount' : 'missing'}>{formatPackage(message.bytes)}</p>
       </article>
     );
   }

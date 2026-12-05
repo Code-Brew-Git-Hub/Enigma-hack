@@ -103,14 +103,23 @@ export async function* requestChat(text, signal, sessionToken) {
   yield* readChatEvents(response.body);
 }
 
-const rubles = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
+const integers = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
 
 export function formatBalance(kopecks) {
   if (!Number.isSafeInteger(kopecks)) return 'Баланс недоступен';
 
   const absolute = Math.abs(kopecks);
   const fraction = absolute % 100;
-  const amount = rubles.format(Math.trunc(absolute / 100));
+  const amount = integers.format(Math.trunc(absolute / 100));
   const decimals = fraction ? ',' + String(fraction).padStart(2, '0') : '';
   return (kopecks < 0 ? '−' : '') + amount + decimals + '\u00a0₽';
+}
+
+export function formatPackage(bytes) {
+  if (!Number.isSafeInteger(bytes) || bytes < 0) return 'Остаток недоступен';
+
+  const gigabyte = 1_000_000_000;
+  const amount = integers.format(Math.floor(bytes / gigabyte));
+  const fraction = String(bytes % gigabyte).padStart(9, '0').replace(/0+$/, '');
+  return amount + (fraction ? ',' + fraction : '') + '\u00a0ГБ';
 }

@@ -109,6 +109,8 @@ function Chat({ sessionToken, ready }) {
             if (card?.type === 'balance') {
               const amount = card.currency === 'RUB' ? card.amount_kopecks : null;
               items.push({ type: 'balance', amount });
+            } else if (card?.type === 'package') {
+              items.push({ type: 'package', bytes: card.remaining_internet_bytes });
             } else if (card?.type === 'diagnosis') {
               items.push(diagnosisCardMessage(card, demoMode && event.mode === 'diagnosis_preview'));
             } else if (demoMode && card?.type === 'charge') {
