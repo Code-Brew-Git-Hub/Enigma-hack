@@ -4,7 +4,9 @@ from typing import Literal
 
 @dataclass(frozen=True)
 class DemoSession:
-    subscriber: Literal["A", "B", "missing", "diag-status-3", "diag-status-null"]
+    subscriber: Literal[
+        "A", "B", "missing", "diag-status-3", "diag-balance-310", "diag-status-null"
+    ]
 
 
 # Public fixtures for the synthetic demo. Never use these tokens for the stand.
@@ -13,6 +15,7 @@ _DEMO_SESSIONS = {
     "demo-b": DemoSession("B"),
     "demo-missing": DemoSession("missing"),
     "demo-diag-status-3": DemoSession("diag-status-3"),
+    "demo-diag-balance-310": DemoSession("diag-balance-310"),
     "demo-diag-status-null": DemoSession("diag-status-null"),
 }
 

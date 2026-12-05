@@ -123,6 +123,6 @@ class DiagnosisResult(BaseModel):
     missing_fact: BillingField | None
 
 
-class DiagnosisPreviewEvent(ResultEvent):
-    mode: Literal["diagnosis_preview"] = "diagnosis_preview"
+class DiagnosisEvent(ResultEvent):
+    mode: Literal["simulator"] = "simulator"
     diagnosis: DiagnosisResult

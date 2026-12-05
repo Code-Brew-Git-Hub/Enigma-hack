@@ -27,8 +27,10 @@ python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 
 Сервер проверяет сессию до вызова `route_text()`. Если маршрут
 `self / read_balance`, адаптер читает баланс абонента из проверенной сессии.
-Для `clarify` сервер возвращает вопрос маршрутизатора. Остальные маршруты
-пока не запускают чтения или внешние действия.
+Для `self / diagnose_internet` адаптер читает снимок абонента из той же сессии,
+затем сервер вычисляет результат через `diagnose_internet()`. Для `clarify`
+сервер возвращает вопрос маршрутизатора. Остальные маршруты пока не запускают
+чтения или внешние действия.
 
 Данные биллинга синтетические. По умолчанию разбор проходит через
 `route_text()` с локальной HTTP-заглушкой модели для нескольких тестовых фраз.
@@ -38,7 +40,7 @@ python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 `routing=mock` отмечает заглушку, `routing=configured` — настроенное подключение.
 Токен абонента передаётся только в API нашего сервера.
 
-### Предпросмотр диагностики в WebView
+### Вычисляемая диагностика КТ-02
 
 Отправьте `{"text":"Не работает интернет"}` на тот же `POST /api/chat`.
 Выбор снимка зависит от тестовой сессии.
@@ -46,18 +48,22 @@ python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 | Тестовый заголовок | Результат |
 |---|---|
 | `Authorization: Bearer demo-diag-status-3` | Абонплата не списалась, причина 3, `top_up_kopecks: 5001` и инструкция про авиарежим. |
+| `Authorization: Bearer demo-diag-balance-310` | В снимке изменился только баланс, с 30000 до 31000 копеек. Причина 3, `top_up_kopecks: 4001`. |
 | `Authorization: Bearer demo-diag-status-null` | Причина пока не определена, `reason: null`, `top_up_kopecks: null` и объяснение про неизвестный статус. |
 
-После `accepted` сервер возвращает `result` с `mode: "diagnosis_preview"` и
-полем `diagnosis`. Оно содержит `reason`, `checked_facts`, `top_up_kopecks`,
+Шумная реплика «Привет, инет с утра не грузит!» проходит тот же маршрут.
+Сервер возвращает `accepted`, `progress` и `result` с `mode: "simulator"`.
+Поле `diagnosis` содержит `reason`, `checked_facts`, `top_up_kopecks`,
 `next_step` и `missing_fact` из `DiagnosisResult`, включая явные `null`.
 `turn_id` остаётся на уровне события. В `cards` по-прежнему приходит карточка
 `type: "diagnosis"` с готовыми `title` и `next_step_text`. При
 `top_up_kopecks: null` сумму и кнопку пополнения скрываем. `decision: "handoff"`
 указывает маршрут и не означает, что запрос уже передан оператору.
 
-Ответы подготовлены заранее для проверки экрана. По `turn_id` ищите
-`event=diagnosis_preview` в журнале Uvicorn. Этот режим не вызывает правила
-диагностики или операции оплаты и передачи.
+Результат вычисляется по снимку учебной сессии. По `turn_id` ищите
+`event=billing_snapshot_read` и `event=diagnosis_calculated` в журнале Uvicorn.
+Для штатного прогона КТ-02 оставьте переменные модели пустыми, чтобы
+использовать локальную заглушку. Ни оплата, ни передача, ни SMS в этом
+сценарии не вызываются.
 
-Проверки: `python -m pytest backend/tests/integration`.
+Проверки: `python -m pytest backend/tests`.
