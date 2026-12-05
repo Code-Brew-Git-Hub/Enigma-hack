@@ -1,5 +1,13 @@
 # EnigmaHack
 
+## GigaChat
+
+Для реальной модели задайте в локальном `.env` `MODEL_PROVIDER=gigachat`,
+`GIGACHAT_CREDENTIALS` (Authorization Key из кабинета), `GIGACHAT_SCOPE` и
+`GIGACHAT_MODEL=GigaChat-3-Ultra`. Ключи остаются на сервере.
+Настройка TLS, проверка и ограничения описаны в [docs/gigachat.md](docs/gigachat.md).
+Для автономных проверок используйте `MODEL_PROVIDER=mock`.
+
 ## Локальная стыковка WebView и сервера
 
 Нужен Python 3.11 или новее. Из корня репозитория активируйте локальное

@@ -107,9 +107,17 @@ def test_request_with_an_explicit_phone_number_stays_local():
 def test_labelled_code_is_removed_from_model_input():
     def handler(request):
         user_text = json.loads(request.content)["messages"][-1]["content"]
-        assert user_text == "[скрыто], сколько денег осталось?"
+        assert user_text == "сколько денег осталось?"
         return model_response({"intent": "check_balance", "goal": "read", "slots": {}})
 
     route = run_turn("код из СМС: 123456, сколько денег осталось?", handler)
 
     assert route.next_step == "read_balance"
+
+
+def test_a_labelled_secret_without_a_question_stays_local():
+    def forbidden(_):
+        pytest.fail("A secret-only message must not reach the model")
+
+    route = run_turn("код из СМС: 123456", forbidden)
+    assert (route.decision, route.next_step) == ("clarify", "ask")

@@ -55,6 +55,7 @@ def verify():
     main.audit.addHandler(records)
     main.audit.setLevel(logging.INFO)
     model_env = {name: "" for name in ("MODEL_BASE_URL", "MODEL_NAME", "MODEL_API_KEY")}
+    model_env["MODEL_PROVIDER"] = "mock"
     try:
         with patch.dict(os.environ, model_env), TestClient(main.app) as client:
             for session, text, amount, diagnosis in [
