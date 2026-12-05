@@ -209,7 +209,7 @@ def test_stand_never_uses_synthetic_read_or_delivery(monkeypatch):
         assert post(client, {"text": QUERY}, "stand-only")[-1]["code"] == "charge_read_failed"
         assert "handoff" not in post(client, {"text": REFUND}, "stand-only")[-1]
         body = {"charge_selection": {"choice_set_id": "x", "operation_id": "y"}}
-        assert post(client, body, "stand-only")[-1]["code"] == "charge_read_failed"
+        assert post(client, body, "stand-only")[-1]["charge"]["status"] == "invalid_selection"
 
 
 def test_late_query_does_not_restore_choices_after_newer_turn(monkeypatch):

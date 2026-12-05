@@ -9,7 +9,7 @@ from threading import Lock
 from time import monotonic
 from uuid import uuid4
 
-from .billing import charge_simulator
+from .billing import charge_simulator, stand
 from .contracts import ChargeChoice, ChargeEvent, ChargeState, ErrorEvent, HandoffEvent, HandoffState, ProgressEvent
 from .dialogue.charges import ChargeOperation, ChargePeriod, build_charge_reply, resolve_charge_period
 from .dialogue.handoff import build_handoff_payload
@@ -53,6 +53,11 @@ class ChargeExecution:
             return None
         return context
 
+    def verified_charge(self, key, subject):
+        with self._lock:
+            context = self._peek(key, subject)
+            return context.selected if context else None
+
     def begin_turn(self, key, subject):
         with self._lock:
             self._generation += 1
@@ -91,33 +96,35 @@ class ChargeExecution:
                 return True
             return False
 
-    def followup(self, key, subject, text):
+    def followup(self, key, subject, text, *, today=charge_simulator.TODAY):
         """Only literal parameter answers bypass routing; new topics use the model."""
         with self._lock:
             context = self._peek(key, subject)
         if not context or not context.pending or len(text) > 80:
             return None
-        if context.pending == "clarify_period" and resolve_charge_period(text, today=charge_simulator.TODAY):
+        if context.pending == "clarify_period" and resolve_charge_period(text, today=today):
             return text, context.amount_text
         if context.pending == "clarify_amount" and context.period:
             if build_charge_reply(context.period, (), amount_text=text).status != "clarify_amount":
                 return context.date_text, text
         return None
 
-    def _invalid(self, turn_id, seq=2):
-        return encode(ChargeEvent(turn_id=turn_id, seq=seq, decision="clarify", message=_STALE,
+    def _invalid(self, turn_id, seq=2, *, mode="simulator"):
+        return encode(ChargeEvent(mode=mode, turn_id=turn_id, seq=seq, decision="clarify", message=_STALE,
                                   charge=ChargeState(status="invalid_selection")))
 
     async def find(self, key, session, turn_id, generation, date_text=None, amount_text=None):
+        mode = "stand" if isinstance(session, stand.StandSession) else "simulator"
         context = self._begin(key, session.subscriber, generation, date_text, amount_text)
         if context is None:
-            yield self._invalid(turn_id)
+            yield self._invalid(turn_id, mode=mode)
             return
         yield encode(ProgressEvent(turn_id=turn_id, seq=2, message="Проверяю списания…"))
         try:
-            today, operations = await charge_simulator.read_detail(session)
+            today, operations = await (stand.read_detail(session) if isinstance(session, stand.StandSession)
+                                       else charge_simulator.read_detail(session))
         except Exception:
-            audit.info("mode=simulator event=charge_read_failed turn_id=%s", turn_id)
+            audit.info("mode=%s event=charge_read_failed turn_id=%s", mode, turn_id)
             yield encode(ErrorEvent(turn_id=turn_id, seq=3, code="charge_read_failed",
                                     message="Не удалось получить детализацию. Попробуйте позже."))
             return
@@ -127,17 +134,18 @@ class ChargeExecution:
         updated = replace(context, period=period, pending=reply.status if reply.status.startswith("clarify_") else None,
                           choice_set_id=choice_id, operation_ids=tuple(c.id for c in reply.choices), selected=reply.operation)
         if not self._remember(key, updated):
-            yield self._invalid(turn_id, 3)
+            yield self._invalid(turn_id, 3, mode=mode)
             return
         choices = [ChargeChoice(id=c.id, occurred_on=c.occurred_on, amount_kopecks=c.amount_kopecks,
                                 description=c.description) for c in reply.choices]
-        audit.info("mode=simulator event=charge_read turn_id=%s status=%s", turn_id, reply.status)
-        yield encode(ChargeEvent(turn_id=turn_id, seq=3,
+        audit.info("mode=%s event=charge_read turn_id=%s status=%s", mode, turn_id, reply.status)
+        yield encode(ChargeEvent(mode="stand" if isinstance(session, stand.StandSession) else "simulator", turn_id=turn_id, seq=3,
                                  decision="clarify" if reply.status.startswith("clarify_") or choice_id else "self",
                                  message=reply.message, charge=ChargeState(status=reply.status,
                                  choice_set_id=choice_id, choices=choices)))
 
     async def select(self, key, session, turn_id, generation, selection):
+        mode = "stand" if isinstance(session, stand.StandSession) else "simulator"
         with self._lock:
             context = self._peek(key, session.subscriber)
             valid = (context and context.choice_set_id == selection.choice_set_id
@@ -148,13 +156,14 @@ class ChargeExecution:
                                   operation_ids=(), selected=None)
                 self._contexts[key] = context
         if not valid:
-            audit.info("mode=simulator event=charge_selection_rejected turn_id=%s", turn_id)
-            yield self._invalid(turn_id)
+            audit.info("mode=%s event=charge_selection_rejected turn_id=%s", mode, turn_id)
+            yield self._invalid(turn_id, mode=mode)
             return
         # Consume the pair before any await. A duplicate cannot start a second read.
         yield encode(ProgressEvent(turn_id=turn_id, seq=2, message="Проверяю выбранное списание…"))
         try:
-            _, operations = await charge_simulator.read_detail(session)
+            _, operations = await (stand.read_detail(session) if isinstance(session, stand.StandSession)
+                                   else charge_simulator.read_detail(session))
         except Exception:
             yield encode(ErrorEvent(turn_id=turn_id, seq=3, code="charge_read_failed",
                                     message="Не удалось получить детализацию. Запросите список заново."))
@@ -162,10 +171,10 @@ class ChargeExecution:
         reply = build_charge_reply(context.period, operations, amount_text=context.amount_text,
                                    selected_id=selection.operation_id)
         if reply.status != "matched" or not self._remember(key, replace(context, selected=reply.operation)):
-            yield self._invalid(turn_id, 3)
+            yield self._invalid(turn_id, 3, mode=mode)
             return
-        audit.info("mode=simulator event=charge_selection_matched turn_id=%s", turn_id)
-        yield encode(ChargeEvent(turn_id=turn_id, seq=3, decision="self", message=reply.message,
+        audit.info("mode=%s event=charge_selection_matched turn_id=%s", mode, turn_id)
+        yield encode(ChargeEvent(mode="stand" if isinstance(session, stand.StandSession) else "simulator", turn_id=turn_id, seq=3, decision="self", message=reply.message,
                                  charge=ChargeState(status="matched")))
 
     async def handoff(self, key, session, turn_id, generation, route, text):

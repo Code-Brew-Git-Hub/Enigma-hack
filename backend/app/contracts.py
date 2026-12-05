@@ -21,6 +21,7 @@ class ChatRequest(BaseModel):
 
     text: str | None = Field(default=None, min_length=1, max_length=2000)
     charge_selection: ChargeSelection | None = None
+    conversation_id: UUID | None = None
 
     @model_validator(mode="after")
     def exactly_one_input(self):
@@ -53,6 +54,44 @@ class PackageCard(BaseModel):
     remaining_internet_bytes: NonNegativeInt | None
 
 
+class NativePackageCard(BaseModel):
+    type: Literal["package"] = "package"
+    title: str = "Остаток интернет-пакета"
+    remaining_gigabytes: str | None = None
+    remaining_internet_bytes: None = None
+
+
+class TariffCard(BaseModel):
+    type: Literal["tariff"] = "tariff"
+    title: str = "Тариф"
+    name: str | None = None
+    subscription_fee_kopecks: NonNegativeInt | None = None
+
+
+class BillingDateCard(BaseModel):
+    type: Literal["billing_date"] = "billing_date"
+    title: str = "Следующее списание"
+    next_billing_date: date | None = None
+
+
+class ServiceOfferCard(BaseModel):
+    type: Literal["service_offer"] = "service_offer"
+    offer_id: str
+    name: str
+    action: Literal["activate", "deactivate"]
+    price_kopecks: NonNegativeInt
+    period: str
+    conditions: str
+
+
+class HandoffOfferCard(BaseModel):
+    type: Literal["handoff_offer"] = "handoff_offer"
+    offer_id: str
+    title: str = "Передать оператору"
+    summary: str
+    checked: list[str] = Field(default_factory=list)
+
+
 class TurnEvent(BaseModel):
     turn_id: UUID
     seq: int
@@ -70,7 +109,7 @@ class ProgressEvent(TurnEvent):
 class ResultEvent(TurnEvent):
     type: Literal["result"] = "result"
     decision: Literal["self", "clarify", "handoff"]
-    cards: list[BalanceCard | DiagnosisCard | PackageCard] = Field(default_factory=list)
+    cards: list[BalanceCard | DiagnosisCard | PackageCard | NativePackageCard | TariffCard | BillingDateCard | ServiceOfferCard | HandoffOfferCard] = Field(default_factory=list)
     message: str | None = None
 
 
@@ -88,7 +127,7 @@ class ChargeState(BaseModel):
 
 
 class ChargeEvent(ResultEvent):
-    mode: Literal["simulator"] = "simulator"
+    mode: Literal["simulator", "stand"] = "simulator"
     charge: ChargeState
 
 
@@ -98,7 +137,7 @@ class HandoffState(BaseModel):
 
 
 class HandoffEvent(ResultEvent):
-    mode: Literal["simulator"] = "simulator"
+    mode: Literal["simulator", "stand"] = "simulator"
     handoff: HandoffState
 
 

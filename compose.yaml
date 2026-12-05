@@ -2,8 +2,17 @@ services:
   app:
     build: .
     environment:
-      BILLING_MODE: simulator
-      MODEL_PROVIDER: auto
+      BILLING_MODE: ${BILLING_MODE:-simulator}
+      MODEL_PROVIDER: ${MODEL_PROVIDER:-mock}
+      ENIGMA_STAND_LOGIN: ${ENIGMA_STAND_LOGIN:-0}
+      ENIGMA_STATE_DB: /srv/enigma/state/operations.sqlite3
+      MOTIV_CLIENT_ID: ${MOTIV_CLIENT_ID:-}
+      MOTIV_CLIENT_SECRET: ${MOTIV_CLIENT_SECRET:-}
+      GIGACHAT_CREDENTIALS: ${GIGACHAT_CREDENTIALS:-}
+      GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
+      GIGACHAT_MODEL: ${GIGACHAT_MODEL:-GigaChat-3-Ultra}
+    volumes:
+      - operation-state:/srv/enigma/state
     ports:
       - "127.0.0.1:${ENIGMA_PORT:-8000}:8000"
     healthcheck:
@@ -12,3 +21,6 @@ services:
       timeout: 3s
       retries: 5
       start_period: 5s
+
+volumes:
+  operation-state:

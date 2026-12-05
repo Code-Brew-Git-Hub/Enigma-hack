@@ -1,13 +1,16 @@
 import React from 'react';
 import { formatBalance, formatPackage } from '../api/chat.js';
 import { DemoServiceOffer } from './DemoServiceOffer.jsx';
+import { ServiceOffer } from './ServiceOffer.jsx';
+import { formatGigabytes, formatBillingDate } from '../api/operations.js';
 
-export function ChatMessage({ message, busy, onAction }) {
+export function ChatMessage({ message, busy, onAction, token, conversation }) {
   const { type, actions } = message;
 
   return (
     <div className={'message-item' + (type === 'user' ? ' outgoing' : '')}>
-      {import.meta.env.MODE === 'demo' && type === 'demo_service_offer'
+      {type === 'service_offer' ? <ServiceOffer offer={message} token={token} conversation={conversation} disabled={busy} />
+        : import.meta.env.MODE === 'demo' && type === 'demo_service_offer'
         ? <DemoServiceOffer offer={message} busy={busy} />
         : <MessageContent message={message} />}
       {actions?.length > 0 && (
@@ -25,6 +28,17 @@ export function ChatMessage({ message, busy, onAction }) {
 }
 
 function MessageContent({ message }) {
+  if (message.type === 'tariff' || message.type === 'billing_date') {
+    return <article className="balance"><h2>{message.title}</h2>
+      {message.type === 'tariff' ? <><p>{message.name || 'Название недоступно'}</p><p>{message.subscription_fee_kopecks == null ? 'Абонплата недоступна' : formatBalance(message.subscription_fee_kopecks)}</p></>
+        : <p>{formatBillingDate(message.next_billing_date)}</p>}
+    </article>;
+  }
+  if (message.type === 'handoff_offer') {
+    return <article className="detail-card"><h2>{message.title}</h2><p>{message.summary}</p>
+      {message.checked?.map((fact, index) => <p key={index}>{fact}</p>)}
+    </article>;
+  }
   if (message.type === 'balance') {
     const known = Number.isSafeInteger(message.amount);
     return (
@@ -42,7 +56,7 @@ function MessageContent({ message }) {
       <article className="balance">
         <h2>{typeof title === 'string' && title.trim() ? title : 'Остаток интернет-пакета'}</h2>
         <p className={available ? 'amount' : 'missing'}>
-          {formatPackage(remainingBytes)}
+          {Object.hasOwn(message, 'remainingGigabytes') ? formatGigabytes(message.remainingGigabytes) : formatPackage(remainingBytes)}
         </p>
       </article>
     );

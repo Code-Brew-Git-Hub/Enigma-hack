@@ -40,7 +40,13 @@ def _mock_completion(request: httpx.Request) -> httpx.Response:
         requests.append({"intent": "package_status", "goal": "read", "slots": {}})
     if _INTERNET_TOPIC.search(phrase) and _INTERNET_FAILURE.search(phrase):
         requests.append({"intent": "internet_not_working", "goal": "diagnose", "slots": {}})
-    if re.search(r"\b(?:списали|списание|списания|сняли|верните)\b", phrase):
+    if phrase in {"мой тариф", "какой у меня тариф", "тариф"}:
+        requests.append({"intent": "check_tariff", "goal": "read", "slots": {}})
+    if phrase in {"дата списания", "когда спишут абонплату", "следующее списание"}:
+        requests.append({"intent": "next_charge_date", "goal": "read", "slots": {}})
+    if phrase in {"передать оператору", "соедините с оператором"}:
+        requests.append({"intent": "unknown", "goal": "escalate", "slots": {}})
+    if phrase not in {"дата списания", "следующее списание"} and re.search(r"\b(?:списали|списание|списания|сняли|верните)\b", phrase):
         slots = {}
         amount = re.search(r"\d+(?:[,.]\d{1,2})?\s*₽", text)
         day = re.search(r"\d{4}-\d{2}-\d{2}|\b(?:позавчерашние|вчерашнее|сегодняшнего|позавчера|вчера|сегодня)\b", text, re.I)

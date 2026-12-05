@@ -1,16 +1,19 @@
-"""Read-only stand adapter. The only external operation is GET /profile."""
+"""Stand profile adapter. Credentials never become dialogue data."""
 
 import hashlib
+import json
 from http.cookiejar import CookieJar, DefaultCookiePolicy
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, DecimalException
 
 import httpx
 
 from ..contracts import BillingSnapshot
+from ..dialogue.charges import ChargeOperation
 
 STAND_URL = "https://hackathon.motivtelecom.ru"
+BILLING_ZONE = timezone(timedelta(hours=5))
 
 
 class InvalidStandSession(Exception):
@@ -30,6 +33,70 @@ class StandUnavailable(Exception):
 class StandSession:
     subscriber: str
     snapshot: BillingSnapshot = field(repr=False)
+    profile: dict = field(default_factory=dict, repr=False)
+    authorization: str = field(default="", repr=False)
+
+
+def today():
+    return datetime.now(BILLING_ZONE).date()
+
+
+def package_gigabytes(profile):
+    """Display source decimal GB directly, without inventing a byte base."""
+    billing = profile.get("billing")
+    packs = billing.get("resourcePack") if isinstance(billing, dict) else None
+    if not isinstance(packs, list):
+        return None
+    main = [p for p in packs if isinstance(p, dict) and p.get("isServMain") is True
+            and p.get("unit_name") == "Гб"]
+    if len(main) != 1 or isinstance(main[0].get("volume"), bool):
+        return None
+    try:
+        value = Decimal(str(main[0].get("volume")))
+        if value.is_finite() and 0 <= value <= 2**53 - 1 and len(value.as_tuple().digits) <= 40 and value.as_tuple().exponent >= -30:
+            return format(value, "f")
+    except DecimalException:
+        pass
+    return None
+
+
+def tariff_name(profile):
+    billing = profile.get("billing")
+    tariff = billing.get("tariff") if isinstance(billing, dict) else None
+    plan = tariff.get("tariffPlan") if isinstance(tariff, dict) else None
+    name = plan.get("name") if isinstance(plan, dict) else None
+    return name if isinstance(name, str) and 0 < len(name) <= 500 else None
+
+
+async def read_detail(session):
+    detail = session.profile.get("detalization")
+    rows = detail.get("operations") if isinstance(detail, dict) else None
+    if not isinstance(rows, list) or len(rows) > 5000:
+        raise StandUnavailable("invalid_profile")
+    operations = []
+    seen = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            raise StandUnavailable("invalid_profile")
+        amount = money(row.get("price"), "rub")
+        if amount is None or amount < 0:
+            raise StandUnavailable("invalid_profile")
+        if amount == 0:
+            continue
+        try:
+            timestamp = datetime.fromisoformat(row["date"])
+            occurred = timestamp.astimezone(BILLING_ZONE).date() if timestamp.tzinfo else timestamp.date()
+        except (ValueError, KeyError, TypeError):
+            raise StandUnavailable("invalid_profile") from None
+        # No phone numbers or unstable array indexes in public operation IDs.
+        digest = hashlib.sha256(json.dumps(row, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
+        seen[digest] = seen.get(digest, 0) + 1
+        description = row.get("name") or {"fee": "Абонентская плата", "call": "Звонок", "sms": "SMS", "internet": "Интернет"}.get(row.get("type"), "Списание")
+        if not isinstance(description, str):
+            raise StandUnavailable("invalid_profile")
+        operations.append(ChargeOperation(id=f"{digest}:{seen[digest]}", occurred_on=occurred,
+                                         amount_kopecks=amount, description=description))
+    return today(), tuple(operations)
 
 
 class NoCookies(DefaultCookiePolicy):
@@ -140,7 +207,7 @@ async def resolve(authorization: str | None, *, connection: httpx.AsyncClient | 
             raise StandUnavailable("upstream_status")
         if len(response.content) > 2 * 1024 * 1024:
             raise StandUnavailable("response_too_large")
-        profile = response.json()
+        profile = json.loads(response.content, parse_float=Decimal)
         if not isinstance(profile, dict):
             raise StandUnavailable("invalid_profile")
         owner = profile.get("owner")
@@ -149,7 +216,7 @@ async def resolve(authorization: str | None, *, connection: httpx.AsyncClient | 
             raise StandUnavailable("invalid_profile")
         # Do not keep bearer tokens, raw profiles or phone numbers in session/audit.
         subscriber = hashlib.sha256(identity.encode()).hexdigest()[:16]
-        return StandSession(subscriber, normalize(profile))
+        return StandSession(subscriber, normalize(profile), profile, authorization)
     except httpx.TimeoutException:
         raise StandUnavailable("timeout") from None
     except httpx.HTTPError:

@@ -1,18 +1,20 @@
 import asyncio
 import logging
 import os
-from time import perf_counter
+from time import perf_counter, time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import uuid4
 
 import httpx
-from fastapi import FastAPI, Header, Request
+from fastapi import FastAPI, Header, Request, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+from uuid import UUID
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from .billing.simulator import read_balance, read_snapshot
-from .billing import stand
+from .billing import stand, charge_simulator
 from .charge_execution import ChargeExecution
 from .contracts import (
     AcceptedEvent,
@@ -24,6 +26,10 @@ from .contracts import (
     ErrorEvent,
     ErrorResponse,
     PackageCard,
+    NativePackageCard,
+    TariffCard,
+    BillingDateCard,
+    HandoffOfferCard,
     ProgressEvent,
     ResultEvent,
 )
@@ -34,6 +40,10 @@ from .dialogue_state import DialogueStateStore, session_fingerprint
 from .model_client import ModelConnection, model_connection
 from .rules.internet import diagnose_internet
 from .session import DemoSession, resolve_demo_session
+from . import operations
+from .dialogue.handoff import build_handoff_payload
+from .dialogue.privacy import PHONE_NUMBER, redact_sensitive_values
+from .dialogue.charges import build_charge_reply, resolve_charge_period
 
 @asynccontextmanager
 async def lifespan(application):
@@ -56,6 +66,15 @@ app.state.dialogue_states = DialogueStateStore()
 app.state.charge_execution = ChargeExecution()
 audit = logging.getLogger("uvicorn.error").getChild("enigma.billing")
 
+
+@app.middleware("http")
+async def no_api_cache(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
 async def stream_chat(
     text: str | None, session: DemoSession | stand.StandSession, *, turn_id=None,
     dialogue_states: DialogueStateStore | None = None, session_key: str | None = None,
@@ -74,16 +93,13 @@ async def stream_chat(
         generation, pending, pending_mixed = dialogue_states.begin(session_key, session.subscriber)
 
     if charge_selection is not None:
-        if isinstance(session, stand.StandSession):
-            yield ErrorEvent(turn_id=turn_id, seq=2, code="charge_read_failed",
-                             message="Выбор списания на стенде пока недоступен.").model_dump_json() + "\n"
-        else:
-            async for event in execution.select(session_key, session, turn_id, execution_turn, charge_selection):
-                yield event
+        async for event in execution.select(session_key, session, turn_id, execution_turn, charge_selection):
+            yield event
         return
 
     assert text is not None
-    followup = execution.followup(session_key, session.subscriber, text) if mode == "simulator" else None
+    followup = execution.followup(session_key, session.subscriber, text,
+                                 today=stand.today() if mode == "stand" else charge_simulator.TODAY)
     if followup:
         async for event in execution.find(session_key, session, turn_id, execution_turn, *followup):
             yield event
@@ -130,20 +146,60 @@ async def stream_chat(
                       and len(route.requests) == 1
                       and (route.requests[0].intent, route.requests[0].goal) == ("dispute_charge", "refund"))
     if finding_charge:
-        if mode == "stand":
-            yield ErrorEvent(turn_id=turn_id, seq=2, code="charge_read_failed",
-                             message="Детализация стенда пока недоступна.").model_dump_json() + "\n"
-        else:
-            slots = route.requests[0].slots
-            async for event in execution.find(session_key, session, turn_id, execution_turn,
-                                               slots.date_text or None, slots.amount_text or None):
-                yield event
+        slots = route.requests[0].slots
+        async for event in execution.find(session_key, session, turn_id, execution_turn,
+                                           slots.date_text or None, slots.amount_text or None):
+            yield event
         return
     if refund_handoff and mode == "simulator":
         async for event in execution.handoff(session_key, session, turn_id, execution_turn, route, text):
             yield event
         return
+    if route.decision == "handoff" and mode == "stand":
+        question = PHONE_NUMBER.sub("[скрыто]", redact_sensitive_values(text))
+        if refund_handoff:
+            verified = execution.verified_charge(session_key, session.subscriber)
+            if verified:
+                try:
+                    _, current_operations = await stand.read_detail(session)
+                    verified = next((op for op in current_operations if op.id == verified.id), None)
+                except stand.StandUnavailable:
+                    verified = None
+            if verified:
+                slots = route.requests[0].slots
+                period = resolve_charge_period(
+                    slots.date_text or verified.occurred_on.isoformat(), today=stand.today())
+                verified = build_charge_reply(period, (verified,), amount_text=slots.amount_text or None).operation
+            payload = build_handoff_payload(route, redacted_question=question, verified_charge=verified)
+        else:
+            payload = {"summary": "Нужна помощь оператора.", "question": question, "checked": [],
+                       "intent": route.requests[0].intent if route.requests else "unknown"}
+        offer_id = operations.store().create(session_key, "handoff_offer", payload)
+        yield ResultEvent(turn_id=turn_id, seq=2, decision="handoff",
+                          cards=[HandoffOfferCard(offer_id=offer_id, summary=payload["summary"], checked=payload["checked"])],
+                          message="Могу передать вопрос и результаты проверок оператору.").model_dump_json() + "\n"
+        return
     execution.clear(session_key, session.subscriber, execution_turn)
+
+    if route.decision == "self" and route.next_step == "offer_service_change" and mode == "stand":
+        parsed = route.requests[0]
+        name = " ".join(parsed.slots.service_text.casefold().split())
+        matches = [s for s in operations.catalog(session.profile) if name == " ".join(s["name"].casefold().split())
+                   and s["action"] == parsed.goal]
+        card = operations.offer(session, session_key, matches[0]["service_id"], matches[0]["action"]) if len(matches) == 1 else None
+        yield ResultEvent(turn_id=turn_id, seq=2, decision="self" if card else "clarify",
+                          cards=[card] if card else [],
+                          message=None if card else "Выберите одну доступную услугу в разделе «Услуги».").model_dump_json() + "\n"
+        return
+
+    if route.decision == "self" and route.next_step in ("read_tariff", "read_billing_date"):
+        yield ProgressEvent(turn_id=turn_id, seq=2, message="Проверяю тариф…").model_dump_json() + "\n"
+        snapshot = session.snapshot if mode == "stand" else await read_snapshot(session)
+        card = (TariffCard(name=stand.tariff_name(session.profile) if mode == "stand" else None,
+                           subscription_fee_kopecks=snapshot.subscription_fee_kopecks)
+                if route.next_step == "read_tariff" else BillingDateCard(next_billing_date=snapshot.next_billing_date))
+        yield ResultEvent(turn_id=turn_id, seq=3, decision="self", cards=[card]).model_dump_json(exclude={"message"}) + "\n"
+        return
 
     if route.decision != "self" or route.next_step not in ("read_balance", "diagnose_internet", "read_package"):
         if route.decision == "clarify":
@@ -246,7 +302,9 @@ async def stream_chat(
         turn_id=turn_id,
         seq=3,
         decision="self",
-        cards=[PackageCard(remaining_internet_bytes=data) if reading_package else BalanceCard(amount_kopecks=data)],
+        cards=[(NativePackageCard(remaining_gigabytes=stand.package_gigabytes(session.profile))
+                if mode == "stand" else PackageCard(remaining_internet_bytes=data))
+               if reading_package else BalanceCard(amount_kopecks=data)],
     )
     yield result.model_dump_json(exclude={"message"}) + "\n"
 
@@ -301,10 +359,131 @@ async def chat(
         stream_chat(
             request.text, session, turn_id=turn_id,
             dialogue_states=http_request.app.state.dialogue_states,
-            session_key=session_fingerprint(authorization, mode),
+            session_key=session_fingerprint(authorization, mode) + (":" + str(request.conversation_id) if request.conversation_id else ""),
             charge_selection=request.charge_selection,
             charge_execution=http_request.app.state.charge_execution,
         ),
         media_type="application/x-ndjson",
         headers={"Cache-Control": "no-store"},
     )
+
+
+@app.get("/api/config")
+async def config():
+    return JSONResponse({"mode": os.getenv("BILLING_MODE", "simulator"),
+                         "stand_login": os.getenv("BILLING_MODE") == "stand" and os.getenv("ENIGMA_STAND_LOGIN") == "1"},
+                        headers={"Cache-Control": "no-store"})
+
+
+class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    fixture: int = Field(ge=1, le=8)
+
+
+@app.post("/api/session")
+async def login(body: LoginRequest, request: Request):
+    if os.getenv("BILLING_MODE") != "stand" or os.getenv("ENIGMA_STAND_LOGIN") != "1":
+        raise HTTPException(404)
+    if request.headers.get("sec-fetch-site") == "cross-site" or (
+            request.headers.get("origin") and request.headers["origin"] != str(request.base_url).rstrip("/")):
+        raise HTTPException(403)
+    from .gigachat_client import setting
+    client_id, secret = setting("MOTIV_CLIENT_ID"), setting("MOTIV_CLIENT_SECRET")
+    if not client_id or not secret:
+        raise HTTPException(503, "Доступ к стенду не настроен.")
+    try:
+        async with stand.client() as connection:
+            response = await connection.post("/oauth/token", auth=(client_id, secret),
+                                             data={"grant_type": "password", "username": f"900000000{body.fixture}", "password": "motiv2026"})
+            data = response.json()
+            token = data.get("access_token") if isinstance(data, dict) else None
+            if response.status_code != 200 or not isinstance(token, str) or not token or len(token) > 16384:
+                raise ValueError()
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(503, "Не удалось войти на учебный стенд.") from None
+    return JSONResponse({"token": token}, headers={"Cache-Control": "no-store"})
+
+
+async def operation_session(request):
+    if os.getenv("BILLING_MODE") != "stand":
+        raise HTTPException(404)
+    authorization = request.headers.get("authorization")
+    try:
+        conversation = UUID(request.headers.get("x-conversation-id", ""))
+    except ValueError:
+        raise HTTPException(422, "Нужен идентификатор разговора.") from None
+    try:
+        session = await stand.resolve(authorization, connection=getattr(request.app.state, "stand_connection", None))
+    except stand.InvalidStandSession:
+        raise HTTPException(401, "Сессия недействительна.") from None
+    except stand.StandUnavailable:
+        raise HTTPException(503, "Стенд недоступен.") from None
+    return session, session_fingerprint(authorization, "stand") + ":" + str(conversation)
+
+
+class OfferRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    service_id: int
+    action: Literal["activate", "deactivate"]
+
+
+class CodeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    code: str = Field(pattern=r"^[0-9]{4,8}$")
+
+
+@app.get("/api/services")
+async def services(request: Request):
+    session, _ = await operation_session(request)
+    return JSONResponse({"services": operations.catalog(session.profile)}, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/offers")
+async def create_offer(body: OfferRequest, request: Request):
+    session, owner = await operation_session(request)
+    card = operations.offer(session, owner, body.service_id, body.action)
+    if card is None:
+        raise HTTPException(409, "Условия или доступность услуги изменились.")
+    return JSONResponse(card.model_dump(), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/offers/{offer_id}")
+async def offer_status(offer_id: str, request: Request):
+    _, owner = await operation_session(request)
+    row = operations.store().get(offer_id, owner)
+    if not row or row["kind"] != "service":
+        raise HTTPException(404)
+    return JSONResponse(operations.public_state(row), headers={"Cache-Control": "no-store"})
+
+
+async def run_service_step(offer_id, request, **kwargs):
+    session, owner = await operation_session(request)
+    result = await operations.service_step(session, owner, offer_id, **kwargs)
+    if result is None:
+        raise HTTPException(404)
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/offers/{offer_id}/confirm")
+async def confirm_offer(offer_id: str, request: Request):
+    return await run_service_step(offer_id, request)
+
+
+@app.post("/api/offers/{offer_id}/code")
+async def offer_code(offer_id: str, body: CodeRequest, request: Request):
+    return await run_service_step(offer_id, request, code=body.code)
+
+
+@app.post("/api/offers/{offer_id}/cancel")
+async def cancel_offer(offer_id: str, request: Request):
+    return await run_service_step(offer_id, request, cancel=True)
+
+
+@app.post("/api/handoffs/{offer_id}/confirm")
+async def confirm_handoff(offer_id: str, request: Request):
+    session, owner = await operation_session(request)
+    row = operations.store().get(offer_id, owner)
+    if not row or row["kind"] != "handoff_offer" or row["expires"] <= time():
+        raise HTTPException(404)
+    result = await operations.deliver(session, row["data"])
+    return JSONResponse({"handoff": result.model_dump()}, headers={"Cache-Control": "no-store"})

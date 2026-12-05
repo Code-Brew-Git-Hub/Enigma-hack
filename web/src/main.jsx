@@ -5,6 +5,7 @@ import { diagnosisCardMessage, internetDiagnosisMessage } from './api/internet-d
 import { ChatMessage } from './components/ChatMessage.jsx';
 import { consumeWebViewToken } from './api/webview-session.js';
 import './style.css';
+import { newConversationId, operationRequest } from './api/operations.js';
 
 const demoMode = import.meta.env.MODE === 'demo';
 const standMode = import.meta.env.MODE === 'stand';
@@ -62,7 +63,8 @@ function chargeActions(charge) {
   }));
 }
 
-function Chat({ sessionToken, ready }) {
+function Chat({ sessionToken, ready, liveStand }) {
+  const [conversation] = useState(newConversationId);
   const [text, setText] = useState('');
   const [messages, setMessages] = useState([]);
   const [status, setStatus] = useState('');
@@ -85,6 +87,7 @@ function Chat({ sessionToken, ready }) {
   }
 
   function runAction(action) {
+    if (action.kind === 'confirm_handoff') void confirmHandoff(action.offer_id);
     if (action.kind === 'reply') void send(action.text);
     if (action.kind === 'charge_selection') void send(action.label, action.selection);
     if (demoMode && action.kind === 'handoff') void send('Передать оператору');
@@ -92,6 +95,39 @@ function Chat({ sessionToken, ready }) {
     if (action.kind === 'demo_top_up') {
       append({ type: 'assistant', text: 'Учебный режим. Ссылка на пополнение не создаётся.' });
     }
+  }
+
+  async function confirmHandoff(offerId) {
+    if (!ready || active.current || sessionExpired) return;
+    const controller = new AbortController(); active.current = controller; setBusy(true);
+    setStatus('Передаём обращение оператору…');
+    setMessages((items) => items.map((item) => ({ ...item, actions: item.actions?.filter((a) => a.offer_id !== offerId) })));
+    try {
+      const result = await operationRequest(`/api/handoffs/${encodeURIComponent(offerId)}/confirm`, sessionToken, conversation, {}, controller.signal);
+      if (!controller.signal.aborted) append({ type: 'handoff', title: handoffLabels[result.handoff?.status] || handoffLabels.unknown,
+        receipt: result.handoff?.status === 'accepted' ? result.handoff.id : '' });
+    } catch (error) {
+      if (!controller.signal.aborted) append({ type: 'error', text: error.code === 'invalid_session' ? error.message : handoffLabels.unknown });
+    } finally {
+      active.current = null;
+      if (!controller.signal.aborted) { setBusy(false); setStatus(''); }
+    }
+  }
+
+  async function loadServices() {
+    if (!ready || active.current || sessionExpired) return;
+    const controller = new AbortController(); active.current = controller; setBusy(true); setStatus('Проверяю доступные услуги…');
+    try {
+      const result = await operationRequest('/api/services', sessionToken, conversation, undefined, controller.signal);
+      if (controller.signal.aborted) return;
+      append({ type: 'assistant', text: result.services.length ? 'Выберите услугу, затем проверьте условия.' : 'Нет доступных услуг с подтверждёнными условиями.' });
+      for (const service of result.services) {
+        const card = await operationRequest('/api/offers', sessionToken, conversation, { service_id: service.service_id, action: service.action }, controller.signal);
+        if (controller.signal.aborted) return;
+        append(card);
+      }
+    } catch (error) { if (!controller.signal.aborted) append({ type: 'error', text: error.message }); }
+    finally { active.current = null; if (!controller.signal.aborted) { setBusy(false); setStatus(''); } }
   }
 
   async function send(rawText, chargeSelection) {
@@ -133,7 +169,7 @@ function Chat({ sessionToken, ready }) {
     }, 30000);
 
     try {
-      const payload = chargeSelection ? { charge_selection: chargeSelection } : question;
+      const payload = { ...(chargeSelection ? { charge_selection: chargeSelection } : { text: question }), conversation_id: conversation };
       for await (const event of requestChat(payload, controller.signal, sessionToken)) {
         if (controller.signal.aborted) return;
         firstEventMs ??= performance.now() - timingStart;
@@ -171,7 +207,12 @@ function Chat({ sessionToken, ready }) {
                 type: 'package',
                 title: card.title,
                 remainingBytes: card.remaining_internet_bytes,
+                ...(Object.hasOwn(card, 'remaining_gigabytes') ? { remainingGigabytes: card.remaining_gigabytes } : {}),
               });
+            } else if (['tariff', 'billing_date', 'service_offer'].includes(card?.type)) {
+              items.push(card);
+            } else if (card?.type === 'handoff_offer') {
+              items.push({ ...card, actions: [{ kind: 'confirm_handoff', label: 'Передать оператору', offer_id: card.offer_id }] });
             } else if (demoMode && card?.type === 'demo_service_offer') {
               items.push(card);
             } else if (demoMode && card?.type === 'demo_account_summary') {
@@ -234,9 +275,15 @@ function Chat({ sessionToken, ready }) {
           )}
         </div>
 
+        {ready && !sessionExpired && <div className="quick-actions">
+          <button className="quick" disabled={busy} onClick={() => send('Мой тариф')}>Тариф</button>
+          <button className="quick" disabled={busy} onClick={() => send('Дата списания')}>Дата списания</button>
+          <button className="quick" disabled={busy} onClick={() => send('Остаток пакета')}>Остаток пакета</button>
+          {liveStand && <button className="quick" disabled={busy} onClick={loadServices}>Услуги</button>}
+        </div>}
         <div className="transcript" role="log" aria-label="Сообщения чата">
           {messages.map((message) => (
-            <ChatMessage key={message.id} message={message} busy={busy || sessionExpired} onAction={runAction} />
+            <ChatMessage key={message.id} message={message} busy={busy || sessionExpired} onAction={runAction} token={sessionToken} conversation={conversation} />
           ))}
         </div>
 
@@ -268,8 +315,11 @@ function Chat({ sessionToken, ready }) {
 }
 
 function App() {
-  const [webviewToken] = useState(() => demoMode || standMode ? null : consumeWebViewToken(window.location, window.history));
-  const [sessionId, setSessionId] = useState(standMode ? '1' : 'A');
+  const [webviewToken, setWebviewToken] = useState(() => demoMode || standMode ? null : consumeWebViewToken(window.location, window.history));
+  const [entryRevision, setEntryRevision] = useState(0);
+  const [runtime, setRuntime] = useState(null);
+  const loginEnabled = standMode || runtime?.stand_login === true;
+  const [sessionId, setSessionId] = useState(demoMode ? 'A' : '1');
   const [standToken, setStandToken] = useState(null);
   const [standStatus, setStandStatus] = useState('Входим на учебный стенд…');
   const [loginAttempt, setLoginAttempt] = useState(0);
@@ -277,13 +327,25 @@ function App() {
   const [sessionStatus, setSessionStatus] = useState('Загружаем учебные сессии…');
 
   useEffect(() => {
-    if (!standMode) return;
+    const controller = new AbortController();
+    fetch('/api/config', { signal: controller.signal, cache: 'no-store' }).then((response) => response.ok ? response.json() : null)
+      .then((value) => { if (!controller.signal.aborted) setRuntime(value); }).catch(() => {});
+    function receiveToken() {
+      const token = consumeWebViewToken(window.location, window.history);
+      if (token) { setWebviewToken(token); setEntryRevision((value) => value + 1); }
+    }
+    window.addEventListener('hashchange', receiveToken);
+    return () => { controller.abort(); window.removeEventListener('hashchange', receiveToken); };
+  }, []);
+
+  useEffect(() => {
+    if (!loginEnabled || webviewToken) return;
     const controller = new AbortController();
     setStandStatus('Входим на учебный стенд…');
     setStandToken(null);
     async function login() {
       try {
-        const response = await fetch('/api/local/session', {
+        const response = await fetch(standMode ? '/api/local/session' : '/api/session', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ fixture: Number(sessionId) }), signal: controller.signal,
         });
@@ -298,7 +360,7 @@ function App() {
     }
     void login();
     return () => controller.abort();
-  }, [sessionId, loginAttempt]);
+  }, [sessionId, loginAttempt, loginEnabled, webviewToken]);
 
   useEffect(() => {
     if (!demoMode) return;
@@ -326,18 +388,19 @@ function App() {
     return () => controller.abort();
   }, []);
 
-  const sessionToken = standMode ? standToken : demoMode
-    ? sessions?.find((session) => session.id === sessionId)?.token : webviewToken;
+  const sessionToken = webviewToken || (loginEnabled ? standToken : demoMode
+    ? sessions?.find((session) => session.id === sessionId)?.token : null);
 
   return (
-    <main className={demoMode || standMode ? 'chat chat--demo' : 'chat'} aria-labelledby="chat-title">
+    <main className={demoMode || (loginEnabled && !webviewToken) ? 'chat chat--demo' : 'chat'} aria-labelledby="chat-title">
       <header className="chat-header">
         <span className="brand-mark" aria-hidden="true">М</span>
         <div>
           <h1 id="chat-title">Поддержка Мотива</h1>
           {demoMode && <p className="mode">Учебные данные</p>}
-          {standMode && <p className="mode">Учебный стенд · Только чтение</p>}
-          {!demoMode && !standMode && !webviewToken && <p className="mode">Откройте чат из приложения с действующей сессией.</p>}
+          {(standMode || runtime?.mode === 'stand') && <p className="mode">Учебный стенд Мотива</p>}
+          {!demoMode && !loginEnabled && !webviewToken && <p className="mode">Откройте чат из приложения с действующей сессией.</p>}
+          {runtime?.mode === 'simulator' && !demoMode && <p className="mode">Локальный имитатор</p>}
         </div>
       </header>
 
@@ -354,7 +417,7 @@ function App() {
         </div>
       )}
 
-      {standMode && (
+      {loginEnabled && !webviewToken && (
         <div className="demo-session">
           <label htmlFor="stand-session">Учебный абонент</label>
           <select id="stand-session" value={sessionId} onChange={(event) => {
@@ -370,8 +433,9 @@ function App() {
         </div>
       )}
 
-      <Chat key={demoMode || standMode ? `${sessionId}:${loginAttempt}` : 'webview'}
-        ready={standMode ? Boolean(standToken) : demoMode ? Boolean(sessions) : Boolean(webviewToken)}
+      <Chat key={`${sessionId}:${loginAttempt}:${entryRevision}:${Boolean(sessionToken)}`}
+        ready={Boolean(sessionToken)}
+        liveStand={standMode || runtime?.mode === 'stand'}
         sessionToken={sessionToken} />
     </main>
   );
