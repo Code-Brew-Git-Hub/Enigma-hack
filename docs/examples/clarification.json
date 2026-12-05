@@ -1,0 +1,206 @@
+[
+  {
+    "case": "balance_zero",
+    "mode": "simulator",
+    "turns": [
+      {
+        "text": "Сколько осталось?",
+        "events": [
+          {
+            "turn_id": "9b96fd30-d619-4aff-8d5f-158ae9bde4c6",
+            "seq": 1,
+            "type": "accepted"
+          },
+          {
+            "turn_id": "9b96fd30-d619-4aff-8d5f-158ae9bde4c6",
+            "seq": 2,
+            "type": "result",
+            "decision": "clarify",
+            "cards": [],
+            "message": "Деньги или гигабайты?"
+          }
+        ]
+      },
+      {
+        "text": "Деньги",
+        "events": [
+          {
+            "turn_id": "663ecdf7-e4ea-4a36-b659-20aad13a016c",
+            "seq": 1,
+            "type": "accepted"
+          },
+          {
+            "turn_id": "663ecdf7-e4ea-4a36-b659-20aad13a016c",
+            "seq": 2,
+            "type": "progress",
+            "message": "Проверяю баланс…"
+          },
+          {
+            "turn_id": "663ecdf7-e4ea-4a36-b659-20aad13a016c",
+            "seq": 3,
+            "type": "result",
+            "decision": "self",
+            "cards": [
+              {
+                "type": "balance",
+                "title": "Баланс",
+                "amount_kopecks": 0,
+                "currency": "RUB"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "case": "balance_positive",
+    "mode": "simulator",
+    "turns": [
+      {
+        "text": "Сколько осталось?",
+        "events": [
+          {
+            "turn_id": "0521faff-aa85-426d-be3d-1d63937322f1",
+            "seq": 1,
+            "type": "accepted"
+          },
+          {
+            "turn_id": "0521faff-aa85-426d-be3d-1d63937322f1",
+            "seq": 2,
+            "type": "result",
+            "decision": "clarify",
+            "cards": [],
+            "message": "Деньги или гигабайты?"
+          }
+        ]
+      },
+      {
+        "text": "Деньги",
+        "events": [
+          {
+            "turn_id": "73bf1d55-ef10-4e99-80ed-afbc10d4e661",
+            "seq": 1,
+            "type": "accepted"
+          },
+          {
+            "turn_id": "73bf1d55-ef10-4e99-80ed-afbc10d4e661",
+            "seq": 2,
+            "type": "progress",
+            "message": "Проверяю баланс…"
+          },
+          {
+            "turn_id": "73bf1d55-ef10-4e99-80ed-afbc10d4e661",
+            "seq": 3,
+            "type": "result",
+            "decision": "self",
+            "cards": [
+              {
+                "type": "balance",
+                "title": "Баланс",
+                "amount_kopecks": 30000,
+                "currency": "RUB"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "case": "balance_unavailable",
+    "mode": "simulator",
+    "turns": [
+      {
+        "text": "Сколько осталось?",
+        "events": [
+          {
+            "turn_id": "41c1184e-a418-429f-8297-c2dc2bb4dda4",
+            "seq": 1,
+            "type": "accepted"
+          },
+          {
+            "turn_id": "41c1184e-a418-429f-8297-c2dc2bb4dda4",
+            "seq": 2,
+            "type": "result",
+            "decision": "clarify",
+            "cards": [],
+            "message": "Деньги или гигабайты?"
+          }
+        ]
+      },
+      {
+        "text": "Деньги",
+        "events": [
+          {
+            "turn_id": "fc9018fe-156d-48e2-8e91-44a0745742be",
+            "seq": 1,
+            "type": "accepted"
+          },
+          {
+            "turn_id": "fc9018fe-156d-48e2-8e91-44a0745742be",
+            "seq": 2,
+            "type": "progress",
+            "message": "Проверяю баланс…"
+          },
+          {
+            "turn_id": "fc9018fe-156d-48e2-8e91-44a0745742be",
+            "seq": 3,
+            "type": "result",
+            "decision": "self",
+            "cards": [
+              {
+                "type": "balance",
+                "title": "Баланс",
+                "amount_kopecks": null,
+                "currency": "RUB"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "case": "package_unavailable",
+    "mode": "simulator",
+    "turns": [
+      {
+        "text": "Сколько осталось?",
+        "events": [
+          {
+            "turn_id": "c9bd9f38-67fb-4acb-b898-f8920194e8a4",
+            "seq": 1,
+            "type": "accepted"
+          },
+          {
+            "turn_id": "c9bd9f38-67fb-4acb-b898-f8920194e8a4",
+            "seq": 2,
+            "type": "result",
+            "decision": "clarify",
+            "cards": [],
+            "message": "Деньги или гигабайты?"
+          }
+        ]
+      },
+      {
+        "text": "Гигабайты",
+        "events": [
+          {
+            "turn_id": "52ed38ca-29c2-40c7-aedc-8bc96ba1b4de",
+            "seq": 1,
+            "type": "accepted"
+          },
+          {
+            "turn_id": "52ed38ca-29c2-40c7-aedc-8bc96ba1b4de",
+            "seq": 2,
+            "type": "result",
+            "decision": "handoff",
+            "cards": [],
+            "message": "Подтверждённый остаток интернет-пакета пока недоступен."
+          }
+        ]
+      }
+    ]
+  }
+]

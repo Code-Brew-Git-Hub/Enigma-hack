@@ -27,12 +27,15 @@ from .contracts import (
 )
 from .diagnosis_card import build_diagnosis_card
 from .dialogue.routing import route_text
-from .model_client import model_connection
+from .dialogue.clarification import resolve_clarification
+from .dialogue_state import DialogueStateStore, session_fingerprint
+from .model_client import ModelConnection, model_connection
 from .rules.internet import diagnose_internet
 from .session import DemoSession, resolve_demo_session
 
 @asynccontextmanager
 async def lifespan(application):
+    application.state.dialogue_states = DialogueStateStore()
     application.state.stand_connection = None
     if os.getenv("BILLING_MODE", "simulator") == "stand":
         async with stand.client() as connection:
@@ -46,15 +49,28 @@ async def lifespan(application):
 
 
 app = FastAPI(title="EnigmaHack — сервер поддержки", lifespan=lifespan)
+app.state.dialogue_states = DialogueStateStore()
 audit = logging.getLogger("uvicorn.error").getChild("enigma.billing")
 
-async def stream_chat(text: str, session: DemoSession | stand.StandSession, *, turn_id=None) -> AsyncIterator[str]:
+async def stream_chat(
+    text: str, session: DemoSession | stand.StandSession, *, turn_id=None,
+    dialogue_states: DialogueStateStore | None = None, session_key: str | None = None,
+) -> AsyncIterator[str]:
     turn_id = turn_id or uuid4()
     mode = "stand" if isinstance(session, stand.StandSession) else "simulator"
     yield AcceptedEvent(turn_id=turn_id, seq=1).model_dump_json() + "\n"
 
+    generation, pending = (None, None)
+    if dialogue_states is not None and session_key is not None:
+        generation, pending = dialogue_states.begin(session_key, session.subscriber)
+
     try:
-        model = model_connection()
+        # A known short answer needs neither provider configuration nor credentials.
+        model = (
+            ModelConnection(httpx.AsyncClient(), "", "clarification")
+            if resolve_clarification(text, pending) is not None
+            else model_connection()
+        )
     except (ValueError, httpx.InvalidURL):
         error = ErrorEvent(
             turn_id=turn_id,
@@ -67,7 +83,11 @@ async def stream_chat(text: str, session: DemoSession | stand.StandSession, *, t
 
     routing_started = perf_counter()
     async with model.client as client:
-        route = await route_text(text, client=client, model=model.name)
+        route = await route_text(text, client=client, model=model.name, pending_clarification=pending)
+    if dialogue_states is not None and session_key is not None:
+        dialogue_states.remember(session_key, generation, route.clarification)
+    audit.info("mode=%s event=clarification_updated turn_id=%s pending=%s",
+               mode, turn_id, route.clarification or "none")
     audit.info("mode=%s event=routing_finished turn_id=%s duration_ms=%.3f routing=%s",
                mode, turn_id, (perf_counter() - routing_started) * 1000, model.source)
     if model.metrics is not None:
@@ -82,7 +102,11 @@ async def stream_chat(text: str, session: DemoSession | stand.StandSession, *, t
             message = route.question
         else:
             decision = "handoff"
-            message = "Этот вопрос пока не могу решить в чате."
+            message = (
+                "Подтверждённый остаток интернет-пакета пока недоступен."
+                if route.next_step == "read_package"
+                else "Этот вопрос пока не могу решить в чате."
+            )
         result = ResultEvent(turn_id=turn_id, seq=2, decision=decision, message=message)
         yield result.model_dump_json(exclude_none=True) + "\n"
         return
@@ -216,7 +240,11 @@ async def chat(
         )
 
     return StreamingResponse(
-        stream_chat(request.text, session, turn_id=turn_id),
+        stream_chat(
+            request.text, session, turn_id=turn_id,
+            dialogue_states=http_request.app.state.dialogue_states,
+            session_key=session_fingerprint(authorization, mode),
+        ),
         media_type="application/x-ndjson",
         headers={"Cache-Control": "no-store"},
     )
