@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 
@@ -41,96 +41,122 @@ class RouteSpec:
     next_step: NextStep
     question: str | None = None
     required_slots: tuple[tuple[str, str], ...] = ()
+    choice_label: str = field(kw_only=True)
 
 
 ROUTES: dict[tuple[Intent, Goal], RouteSpec] = {
     ("internet_not_working", "diagnose"): RouteSpec(
-        "Мобильный интернет пропал или совсем не работает.", "self", "diagnose_internet"
+        "Мобильный интернет пропал или совсем не работает.", "self", "diagnose_internet",
+        choice_label="Проверить, почему пропал интернет",
     ),
     ("check_tariff", "read"): RouteSpec(
-        "Узнать название или абонплату текущего тарифа.", "self", "read_tariff"
+        "Узнать название или абонплату текущего тарифа.", "self", "read_tariff",
+        choice_label="Проверить текущий тариф",
     ),
     ("no_connection", "diagnose"): RouteSpec(
-        "Пропала сеть целиком или явно не работают звонки или SMS.", "handoff", "offer_handoff"
+        "Пропала сеть целиком или явно не работают звонки или SMS.", "handoff", "offer_handoff",
+        choice_label="Решить проблему со связью",
     ),
     ("no_connection", "clarify"): RouteSpec(
         "Жалоба на связь без указания, что именно перестало работать.", "clarify", "ask",
         "Что именно не работает: звонки, SMS или мобильный интернет?",
+        choice_label="Уточнить проблему со связью",
     ),
     ("dispute_charge", "explain"): RouteSpec(
         "Объяснить исходящее списание, показать назначение или найти операцию без просьбы вернуть деньги.",
         "self", "find_charge",
+        choice_label="Объяснить списание",
     ),
     ("dispute_charge", "refund"): RouteSpec(
-        "Явно просят вернуть деньги или отменить списание.", "handoff", "offer_handoff"
+        "Явно просят вернуть деньги или отменить списание.", "handoff", "offer_handoff",
+        choice_label="Обсудить возврат списания",
     ),
     ("payment_not_credited", "diagnose"): RouteSpec(
         "Проверить входящее пополнение, которое могло не зачислиться.", "self", "check_recent_payments",
         "Когда и на какую сумму вы пополнили счёт?",
         (("date_text", "Когда вы пополнили счёт?"), ("amount_text", "На какую сумму вы пополнили счёт?")),
+        choice_label="Проверить пополнение",
     ),
     ("number_lock", "lock"): RouteSpec(
-        "Заблокировать сам номер или временно приостановить его обслуживание.", "handoff", "offer_handoff"
+        "Заблокировать сам номер или временно приостановить его обслуживание.", "handoff", "offer_handoff",
+        choice_label="Блокировка номера",
     ),
     ("number_lock", "unlock"): RouteSpec(
-        "Разблокировать сам номер или восстановить его обслуживание.", "handoff", "offer_handoff"
+        "Разблокировать сам номер или восстановить его обслуживание.", "handoff", "offer_handoff",
+        choice_label="Разблокировка номера",
     ),
     ("slow_internet", "diagnose"): RouteSpec(
-        "Мобильный интернет работает медленно.", "self", "read_internet_facts"
+        "Мобильный интернет работает медленно.", "self", "read_internet_facts",
+        choice_label="Проверить медленный интернет",
     ),
     ("change_tariff", "change"): RouteSpec(
-        "Перейти на другой тариф.", "handoff", "offer_handoff"
+        "Перейти на другой тариф.", "handoff", "offer_handoff",
+        choice_label="Смена тарифа",
     ),
     ("disable_service", "deactivate"): RouteSpec(
         "Отключить одну услугу или подписку.", "self", "offer_service_change",
         required_slots=(("service_text", "Какую услугу вы хотите отключить?"),),
+        choice_label="Отключение услуги",
     ),
     ("disable_service", "escalate"): RouteSpec(
-        "Отключить услуги массово, без выбора одной.", "handoff", "offer_handoff"
+        "Отключить услуги массово, без выбора одной.", "handoff", "offer_handoff",
+        choice_label="Отключение нескольких услуг",
     ),
     ("roaming", "lookup"): RouteSpec(
         "Получить справочную информацию по роумингу.", "self", "search_kb",
         required_slots=(("country_text", "О какой стране хотите узнать?"),),
+        choice_label="Узнать о роуминге",
     ),
     ("device_settings", "guide"): RouteSpec(
         "Настроить точку доступа или режим модема.", "self", "search_kb",
         required_slots=(("device_text", "На каком устройстве нужно проверить настройки?"),),
+        choice_label="Проверить настройки устройства",
     ),
     ("device_settings", "escalate"): RouteSpec(
         "Абонент прямо говорит, что уже выполнил инструкцию по настройке и она не помогла.",
         "handoff", "offer_handoff",
+        choice_label="Разобраться, почему настройки не помогли",
     ),
     ("next_charge_date", "read"): RouteSpec(
-        "Узнать дату следующего списания или продления тарифа.", "self", "read_billing_date"
+        "Узнать дату следующего списания или продления тарифа.", "self", "read_billing_date",
+        choice_label="Узнать дату следующего списания",
     ),
     ("package_status", "read"): RouteSpec(
-        "Проверить остаток пакета или узнать, исчерпан ли он.", "self", "read_package"
+        "Проверить остаток пакета или узнать, исчерпан ли он.", "self", "read_package",
+        choice_label="Проверить остаток пакета",
     ),
     ("package_status", "clarify"): RouteSpec(
         "Запрос явно о пакете, но непонятно, спрашивают о минутах, SMS или гигабайтах.", "clarify", "ask",
         "Что проверить в пакете: минуты, SMS или гигабайты?",
+        choice_label="Уточнить, какой пакет проверить",
     ),
     ("package_status", "renew"): RouteSpec(
-        "Досрочно обновить пакет на текущем тарифе, сохранив сам тариф.", "handoff", "offer_handoff"
+        "Досрочно обновить пакет на текущем тарифе, сохранив сам тариф.", "handoff", "offer_handoff",
+        choice_label="Досрочное обновление пакета",
     ),
     ("enable_service", "activate"): RouteSpec(
         "Подключить одну услугу или купить дополнительный пакет.", "self", "offer_service_change",
         required_slots=(("service_text", "Какую услугу или пакет вы хотите подключить?"),),
+        choice_label="Подключение услуги или пакета",
     ),
     ("check_balance", "read"): RouteSpec(
-        "Проверить остаток денег на счёте.", "self", "read_balance"
+        "Проверить остаток денег на счёте.", "self", "read_balance",
+        choice_label="Проверить баланс",
     ),
     ("unknown", "clarify_balance_or_data"): RouteSpec(
         "«Сколько осталось?» без указания, о деньгах речь или об интернете.",
         "clarify", "ask", "Деньги или гигабайты?",
+        choice_label="Уточнить, какой остаток проверить",
     ),
     ("unknown", "escalate"): RouteSpec(
         "Явная просьба о живом операторе или ясный вопрос по Мотиву вне перечня, например перенос номера.",
         "handoff", "offer_handoff",
+        choice_label="Обсудить вопрос с оператором",
     ),
     ("unknown", "clarify"): RouteSpec(
         "Приветствие, имя, одиночное «Специалист», неясный или посторонний запрос.",
         "clarify", "ask", GENERAL_QUESTION,
+        choice_label="Уточнить другой вопрос",
     ),
 }
 

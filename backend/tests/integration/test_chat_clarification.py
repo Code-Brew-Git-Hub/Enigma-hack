@@ -70,6 +70,16 @@ def test_package_followup_reports_unconfirmed_units_and_consumes_question(conver
     assert calls[-1] == "Гигабайты"
 
 
+def test_chat_does_not_offer_numbered_choices_without_mixed_session_state(conversation):
+    client, calls = conversation
+    result = send(client, "Баланс и интернет")
+
+    assert result["decision"] == "clarify"
+    assert result["cards"] == []
+    assert result["message"] == "Какой вопрос разобрать первым?"
+    assert calls == ["Баланс и интернет"]
+
+
 @pytest.mark.parametrize("new_topic", ["Не работает интернет", "Баланс и интернет", "Привет", "123456"])
 def test_new_topic_mixed_topic_and_unrelated_reply_clear_question(conversation, new_topic):
     client, calls = conversation

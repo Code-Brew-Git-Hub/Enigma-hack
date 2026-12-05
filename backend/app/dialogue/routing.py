@@ -11,9 +11,6 @@ from .intents import (
 from .privacy import PHONE_NUMBER, redact_sensitive_values
 
 
-_MIXED_QUESTION = "Какой вопрос разобрать первым?"
-
-
 class RequestSlots(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -45,6 +42,15 @@ class DialogueRoute:
     requests: tuple[ParsedRequest, ...] = ()
     question: str | None = None
     clarification: ClarificationKind | None = None
+    mixed_choices: tuple[str, ...] = ()
+
+    @property
+    def mixed_choice_question(self) -> str | None:
+        """A numbered prompt for callers that retain the pending requests."""
+        if not self.mixed_choices:
+            return None
+        choices = "\n".join(f"{number}. {label}" for number, label in enumerate(self.mixed_choices, start=1))
+        return f"{self.question} Ответьте номером.\n{choices}"
 
 
 def _route_for_request(request: ParsedRequest) -> DialogueRoute:
@@ -59,6 +65,15 @@ def _route_for_request(request: ParsedRequest) -> DialogueRoute:
     return DialogueRoute(route.decision, route.next_step, (request,), question, clarification)
 
 
+def _ask_which_request(requests: tuple[ParsedRequest, ...]) -> DialogueRoute:
+    labels = tuple(ROUTES[request.intent, request.goal].choice_label for request in requests)
+    if len(set(labels)) != len(labels):
+        question = "Здесь несколько похожих вопросов. Напишите отдельным сообщением тот, с которого хотите начать."
+        return DialogueRoute("clarify", "ask", requests, question)
+
+    return DialogueRoute("clarify", "ask", requests, "Какой вопрос разобрать первым?", mixed_choices=labels)
+
+
 async def route_text(
     text: str,
     *,
@@ -69,8 +84,8 @@ async def route_text(
 ) -> DialogueRoute:
     """Route a turn with context supplied by the current verified server session.
 
-    Pending mixed requests must come from the previous validated route and
-    retain the order shown to the subscriber.
+    Pending mixed requests must come from the previous validated route when
+    it offered mixed choices. The subscriber sees them in that same order.
     """
     fallback = DialogueRoute("clarify", "ask", question=GENERAL_QUESTION)
     text = text.strip()
@@ -91,9 +106,10 @@ async def route_text(
     if pending_clarification is None and len(pending_mixed_requests) > 1:
         index = resolve_request_ordinal(text)
         if index is not None:
-            if index >= len(pending_mixed_requests):
-                return DialogueRoute("clarify", "ask", pending_mixed_requests, _MIXED_QUESTION)
-            return _route_for_request(pending_mixed_requests[index])
+            prompt = _ask_which_request(pending_mixed_requests)
+            if index < len(prompt.mixed_choices):
+                return _route_for_request(pending_mixed_requests[index])
+            return prompt
 
     try:
         response = await client.post(
@@ -128,6 +144,6 @@ async def route_text(
             return fallback
 
     if len(requests) > 1:
-        return DialogueRoute("clarify", "ask", requests, _MIXED_QUESTION)
+        return _ask_which_request(requests)
 
     return _route_for_request(requests[0])
