@@ -9,6 +9,7 @@ from threading import Lock
 from time import monotonic
 from uuid import uuid4
 
+from . import operations as service_operations
 from .billing import charge_simulator, stand
 from .contracts import ChargeChoice, ChargeEvent, ChargeState, ErrorEvent, HandoffEvent, HandoffState, ProgressEvent
 from .dialogue.charges import ChargeOperation, ChargePeriod, build_charge_reply, resolve_charge_period
@@ -21,6 +22,13 @@ _STALE = "Этот список списаний уже устарел. Запр
 
 def encode(event):
     return event.model_dump_json(exclude_none=True) + "\n"
+
+
+def deactivation_cards(session, key, operation):
+    if not isinstance(session, stand.StandSession) or operation is None or operation.service_id is None:
+        return []
+    offer = service_operations.offer(session, key, operation.service_id, "deactivate")
+    return [offer] if offer is not None else []
 
 
 @dataclass(frozen=True)
@@ -141,7 +149,8 @@ class ChargeExecution:
         audit.info("mode=%s event=charge_read turn_id=%s status=%s", mode, turn_id, reply.status)
         yield encode(ChargeEvent(mode="stand" if isinstance(session, stand.StandSession) else "simulator", turn_id=turn_id, seq=3,
                                  decision="clarify" if reply.status.startswith("clarify_") or choice_id else "self",
-                                 message=reply.message, charge=ChargeState(status=reply.status,
+                                 message=reply.message, cards=deactivation_cards(session, key, reply.operation),
+                                 charge=ChargeState(status=reply.status,
                                  choice_set_id=choice_id, choices=choices)))
 
     async def select(self, key, session, turn_id, generation, selection):
@@ -175,6 +184,7 @@ class ChargeExecution:
             return
         audit.info("mode=%s event=charge_selection_matched turn_id=%s", mode, turn_id)
         yield encode(ChargeEvent(mode="stand" if isinstance(session, stand.StandSession) else "simulator", turn_id=turn_id, seq=3, decision="self", message=reply.message,
+                                 cards=deactivation_cards(session, key, reply.operation),
                                  charge=ChargeState(status="matched")))
 
     async def handoff(self, key, session, turn_id, generation, route, text):

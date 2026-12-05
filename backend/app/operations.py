@@ -85,6 +85,20 @@ def store():
 
 
 ALLOWED_SERVICES = {1244, 1740, 1249, 2027, 5, 113, 2101}
+SERVICE_REJECTED = {10200, 10201, 10202, 10203}
+CODE_CLOSED = {10210, 10211, 10212}
+
+
+def service_error_code(status, result):
+    if not 400 <= status < 500 or not isinstance(result, dict):
+        return None
+    error = result.get("error")
+    code = error.get("code") if isinstance(error, dict) else result.get("code")
+    if type(code) is int:
+        return code
+    if isinstance(code, str) and code in {"10200", "10201", "10202", "10203", "10210", "10211", "10212", "10213"}:
+        return int(code)
+    return None
 
 
 def catalog(profile):
@@ -155,9 +169,12 @@ async def service_step(session, owner, offer_id, *, code=None, cancel=False):
             try:
                 status, result = await post(session, "/services/check", {"service_id": data["service_id"], "action": data["action"]})
                 query = result.get("query_id") if isinstance(result, dict) else None
-                if status == 200 and isinstance(query, (str, int)) and not isinstance(query, bool) and str(query):
+                if status == 200 and (isinstance(query, str) and query.strip() or type(query) is int and query > 0):
                     data = {**data, "query_id": query}
                     journal.transition(offer_id, owner, "sms_unknown", "code_required", data)
+                elif service_error_code(status, result) in SERVICE_REJECTED:
+                    journal.transition(offer_id, owner, "sms_unknown", "rejected")
+                    journal.transition(guard_id, guard_owner, "unknown", "done")
             except (httpx.HTTPError, ValueError, stand.StandUnavailable):
                 pass
     elif code is not None and state in ("code_required", "invalid_code"):
@@ -166,17 +183,16 @@ async def service_step(session, owner, offer_id, *, code=None, cancel=False):
             try:
                 status, result = await post(session, "/services/confirm", {"query_id": data["query_id"], "verify_code": code})
                 # Only a positive acknowledgement may become 'succeeded'. Unknown schemas stay unknown.
-                if status == 200 and isinstance(result, dict) and result.get("success") is True:
+                error_code = service_error_code(status, result)
+                if status == 200 and isinstance(result, dict) and result.get("ok") is True:
                     journal.transition(offer_id, owner, "confirmation_unknown", "succeeded")
                     journal.transition(guard_id, guard_owner, "unknown", "done")
-                elif isinstance(result, dict) and status in (400, 422):
-                    error = result.get("error")
-                    error_code = error.get("code") if isinstance(error, dict) else result.get("code")
-                    if error_code in ("invalid_code", "invalid_verify_code"):
-                        journal.transition(offer_id, owner, "confirmation_unknown", "invalid_code")
-                    elif error_code in ("code_expired", "expired_code"):
-                        journal.transition(offer_id, owner, "confirmation_unknown", "expired")
-                        journal.transition(guard_id, guard_owner, "unknown", "done")
+                elif error_code == 10213:
+                    journal.transition(offer_id, owner, "confirmation_unknown", "invalid_code")
+                elif error_code in CODE_CLOSED or error_code in SERVICE_REJECTED:
+                    state = "expired" if error_code in CODE_CLOSED else "rejected"
+                    journal.transition(offer_id, owner, "confirmation_unknown", state)
+                    journal.transition(guard_id, guard_owner, "unknown", "done")
             except (httpx.HTTPError, ValueError, stand.StandUnavailable):
                 pass
     result = public_state(journal.get(offer_id, owner))
@@ -198,8 +214,10 @@ async def deliver(session, payload, *, offer_id):
         audit.info("mode=stand event=handoff_attempt offer_id=%s", offer_id)
         try:
             status, result = await post(session, "/handoff", payload)
-            receipt = result.get("id") if isinstance(result, dict) else None
-            if status == 200 and isinstance(result, dict) and result.get("status") == "accepted" and isinstance(receipt, str) and receipt.strip():
+            receipt = result.get("ticket_id") if isinstance(result, dict) else None
+            if type(receipt) is int and receipt > 0:
+                receipt = str(receipt)
+            if status == 200 and isinstance(receipt, str) and receipt.strip():
                 journal.transition(key, owner, "unknown", "accepted", {"id": receipt.strip()[:160]})
             elif status == 200 and isinstance(result, dict) and result.get("status") == "rejected":
                 journal.transition(key, owner, "unknown", "rejected")

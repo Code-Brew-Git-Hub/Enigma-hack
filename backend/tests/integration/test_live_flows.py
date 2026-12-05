@@ -50,14 +50,17 @@ def live(monkeypatch):
         if outcome == "bad_schema":
             return httpx.Response(200, json={"message": "ok"})
         if outcome == "blank_receipt":
-            return httpx.Response(200, json={"status": "accepted", "id": "  "})
+            return httpx.Response(200, json={"ticket_id": "  "})
         if phase == "check":
+            if outcome == "insufficient_balance":
+                return httpx.Response(400, json={"code": 10202})
             return httpx.Response(200, json={"query_id": "synthetic-query"})
         if phase == "confirm":
-            if outcome in ("invalid_code", "code_expired"):
-                return httpx.Response(400, json={"error": {"code": outcome}})
-            return httpx.Response(200, json={"success": True})
-        return httpx.Response(200, json={"status": "accepted", "id": "synthetic-receipt"})
+            codes = {"invalid_code": 10213, "code_expired": 10211, "attempts_exhausted": 10212}
+            if outcome in codes:
+                return httpx.Response(400, json={"code": codes[outcome]})
+            return httpx.Response(200, json={"ok": True, "message": "Изменение принято."})
+        return httpx.Response(200, json={"ticket_id": "synthetic-receipt"})
 
     monkeypatch.setenv("BILLING_MODE", "stand")
     monkeypatch.setattr(stand, "client", lambda: httpx.AsyncClient(base_url=stand.STAND_URL, transport=httpx.MockTransport(handle)))
@@ -102,6 +105,7 @@ def test_source_package_tariff_date_and_live_detail(live):
     result = chat(client, "Почему списали 313 ₽ 2026-11-23?", conversation)
     assert result["mode"] == "stand" and result["charge"]["status"] == "matched"
     assert "313,00" in result["message"] and "Абонплата" in result["message"]
+    assert result["cards"] == []
     assert all(r.method == "GET" for r in calls)
 
 
@@ -121,6 +125,30 @@ def test_live_choices_are_rechecked_and_isolated(live):
     data["detalization"]["operations"].reverse()
     assert select(conversation) == "matched"
     assert select(conversation) == "invalid_selection"
+
+
+@pytest.mark.parametrize("choose", [False, True])
+def test_explained_service_charge_offers_deactivation_without_sending_sms(live, choose):
+    client, data, calls, _ = live
+    conversation = uuid4()
+    data["detalization"]["operations"][0]["service_id"] = 1740
+    data["available_services"][0].update(is_active=True, can_activate=False, can_deactivate=True)
+    if choose:
+        result = chat(client, "Почему списали 2026-11-23?", conversation)
+        assert result["charge"]["status"] == "choose_operation"
+        assert result["cards"] == []
+        choice = next(choice for choice in result["charge"]["choices"] if choice["amount_kopecks"] == 31300)
+        response = client.post("/api/chat", json={"conversation_id": str(conversation), "charge_selection": {
+            "choice_set_id": result["charge"]["choice_set_id"], "operation_id": choice["id"],
+        }}, headers=headers(conversation))
+        result = json.loads(response.text.splitlines()[-1])
+    else:
+        result = chat(client, "Почему списали 313 ₽ 2026-11-23?", conversation)
+    assert result["charge"]["status"] == "matched"
+    assert len(result["cards"]) == 1
+    card = result["cards"][0]
+    assert card["type"] == "service_offer" and card["action"] == "deactivate" and card["name"] == "3 ГБ"
+    assert all(r.method == "GET" for r in calls)
 
 
 def test_conversation_reset_does_not_restore_A_context(live):
@@ -194,7 +222,8 @@ def test_unknown_result_survives_restart_and_new_offer(live, phase):
     assert len([r for r in calls if r.method == "POST"]) == count
 
 
-def test_wrong_code_expiry_cancellation_and_changed_terms(live):
+@pytest.mark.parametrize("final_outcome", ["code_expired", "attempts_exhausted"])
+def test_wrong_code_expiry_cancellation_and_changed_terms(live, final_outcome):
     client, data, calls, behavior = live
     conversation = uuid4()
     key = offer(client, conversation)
@@ -205,11 +234,21 @@ def test_wrong_code_expiry_cancellation_and_changed_terms(live):
     assert step(client, conversation, key) == "code_required"
     behavior["confirm"] = "invalid_code"
     assert step(client, conversation, key, "code", {"code": "000000"}) == "invalid_code"
-    behavior["confirm"] = "code_expired"
+    behavior["confirm"] = final_outcome
     assert step(client, conversation, key, "code", {"code": "111111"}) == "expired"
     key = offer(client, conversation)
     assert step(client, conversation, key, "cancel") == "cancelled"
     assert step(client, conversation, key) == "cancelled"
+
+
+def test_confirmed_refusal_to_send_sms_releases_the_next_offer(live):
+    client, _, calls, behavior = live
+    conversation = uuid4()
+    behavior["check"] = "insufficient_balance"
+    assert step(client, conversation, offer(client, conversation)) == "rejected"
+    behavior["check"] = "ok"
+    assert step(client, conversation, offer(client, conversation)) == "code_required"
+    assert [r.url.path for r in calls if r.method == "POST"] == ["/services/check", "/services/check"]
 
 
 def test_handoff_requires_click_and_replays_across_reset(live):

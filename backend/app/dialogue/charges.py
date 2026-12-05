@@ -47,6 +47,7 @@ class ChargeOperation(BaseModel):
     amount_kopecks: int = Field(gt=0)
     description: str = Field(min_length=1, max_length=500)
     service_name: str | None = Field(default=None, min_length=1, max_length=200)
+    service_id: int | None = Field(default=None, gt=0)
 
     @field_validator("description", "service_name")
     @classmethod

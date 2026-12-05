@@ -94,8 +94,10 @@ async def read_detail(session):
         description = row.get("name") or {"fee": "Абонентская плата", "call": "Звонок", "sms": "SMS", "internet": "Интернет"}.get(row.get("type"), "Списание")
         if not isinstance(description, str):
             raise StandUnavailable("invalid_profile")
+        service_id = row.get("service_id")
         operations.append(ChargeOperation(id=f"{digest}:{seen[digest]}", occurred_on=occurred,
-                                         amount_kopecks=amount, description=description))
+                                         amount_kopecks=amount, description=description,
+                                         service_id=service_id if type(service_id) is int and service_id > 0 else None))
     return today(), tuple(operations)
 
 
