@@ -1,14 +1,6 @@
 import asyncio
-from dataclasses import dataclass
-
-from ..contracts import BillingSnapshot, CheckedFact, DiagnosisResult
+from ..contracts import BillingSnapshot
 from ..session import DemoSession
-
-
-@dataclass(frozen=True)
-class DiagnosisPreview:
-    snapshot: BillingSnapshot
-    expected: DiagnosisResult
 
 
 _STATUS_3 = BillingSnapshot(
@@ -21,37 +13,21 @@ _STATUS_3 = BillingSnapshot(
     service_list_complete=True,
 )
 
-_DIAGNOSIS_PREVIEWS = {
-    "diag-status-3": DiagnosisPreview(
-        snapshot=_STATUS_3,
-        expected=DiagnosisResult(
-            reason=3,
-            checked_facts=[CheckedFact(field="billing_status", value=3)],
-            top_up_kopecks=5001,
-            next_step="top_up_then_toggle_airplane_mode",
-            missing_fact=None,
-        ),
-    ),
-    "diag-status-null": DiagnosisPreview(
-        snapshot=_STATUS_3.model_copy(update={"billing_status": None}, deep=True),
-        expected=DiagnosisResult(
-            reason=None,
-            checked_facts=[CheckedFact(field="remaining_internet_bytes", value=0)],
-            top_up_kopecks=None,
-            next_step=None,
-            missing_fact="billing_status",
-        ),
-    ),
+_SNAPSHOTS = {
+    "A": BillingSnapshot(balance_kopecks=0),
+    "B": BillingSnapshot(balance_kopecks=30_000),
+    "missing": BillingSnapshot(),
+    "diag-status-3": _STATUS_3,
+    "diag-balance-310": _STATUS_3.model_copy(update={"balance_kopecks": 31_000}, deep=True),
+    "diag-status-null": _STATUS_3.model_copy(update={"billing_status": None}, deep=True),
 }
 
 
-def diagnosis_preview_for(session: DemoSession) -> DiagnosisPreview | None:
-    return _DIAGNOSIS_PREVIEWS.get(session.subscriber)
+async def read_snapshot(session: DemoSession) -> BillingSnapshot:
+    # A short wait makes the progress event observable during local integration.
+    await asyncio.sleep(0.25)
+    return _SNAPSHOTS[session.subscriber].model_copy(deep=True)
 
 
 async def read_balance(session: DemoSession) -> int | None:
-    # A short wait makes the progress event observable during local integration.
-    await asyncio.sleep(0.25)
-    if preview := diagnosis_preview_for(session):
-        return preview.snapshot.balance_kopecks
-    return {"A": 0, "B": 30_000, "missing": None}[session.subscriber]
+    return (await read_snapshot(session)).balance_kopecks

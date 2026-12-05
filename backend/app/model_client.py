@@ -1,0 +1,62 @@
+import json
+import os
+import re
+from dataclasses import dataclass
+from typing import Literal
+
+import httpx
+
+
+_BALANCE_DEMO_PHRASES = {
+    "баланс",
+    "мой баланс",
+    "проверь баланс",
+    "скока денег осталось",
+    "сколько денег осталось",
+}
+_INTERNET_TOPIC = re.compile(r"\b(?:инет\w*|интернет\w*|мобильн\w+ данн\w+)\b")
+_INTERNET_FAILURE = re.compile(
+    r"\b(?:не\s+(?:работа\w*|груз\w*|открыва\w*|лов\w*|роб\w*)|пропал\w*|отвалил\w*)\b"
+)
+
+
+@dataclass(frozen=True)
+class ModelConnection:
+    client: httpx.AsyncClient
+    name: str
+    source: Literal["mock", "configured"]
+
+
+def _mock_completion(request: httpx.Request) -> httpx.Response:
+    text = json.loads(request.content)["messages"][-1]["content"]
+    phrase = " ".join(text.lower().rstrip("?!., ").split())
+    requests = []
+    clauses = re.split(r"[,.!?;]+|\bи\b", phrase)
+    if any(clause.strip() in _BALANCE_DEMO_PHRASES for clause in clauses):
+        requests.append({"intent": "check_balance", "goal": "read", "slots": {}})
+    if _INTERNET_TOPIC.search(phrase) and _INTERNET_FAILURE.search(phrase):
+        requests.append({"intent": "internet_not_working", "goal": "diagnose", "slots": {}})
+    if not requests:
+        goal = "clarify_balance_or_data" if phrase == "сколько осталось" else "clarify"
+        requests.append({"intent": "unknown", "goal": goal, "slots": {}})
+    content = json.dumps({"requests": requests})
+    return httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
+
+
+def model_connection() -> ModelConnection:
+    base_url = os.getenv("MODEL_BASE_URL", "").strip()
+    name = os.getenv("MODEL_NAME", "").strip()
+    api_key = os.getenv("MODEL_API_KEY", "").strip()
+    if not any((base_url, name, api_key)):
+        client = httpx.AsyncClient(
+            base_url="https://model.invalid/v1/",
+            transport=httpx.MockTransport(_mock_completion),
+        )
+        return ModelConnection(client, "local-routing-stub", "mock")
+
+    url = httpx.URL(base_url)
+    if not name or url.scheme not in ("http", "https") or not url.host:
+        raise ValueError("MODEL_BASE_URL and MODEL_NAME must be configured")
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    client = httpx.AsyncClient(base_url=url, headers=headers, timeout=5.0)
+    return ModelConnection(client, name, "configured")
