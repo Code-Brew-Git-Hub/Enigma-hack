@@ -37,6 +37,15 @@ def _mock_completion(request: httpx.Request) -> httpx.Response:
         requests.append({"intent": "check_balance", "goal": "read", "slots": {}})
     if _INTERNET_TOPIC.search(phrase) and _INTERNET_FAILURE.search(phrase):
         requests.append({"intent": "internet_not_working", "goal": "diagnose", "slots": {}})
+    if re.search(r"\b(?:списали|списание|списания|сняли|верните)\b", phrase):
+        slots = {}
+        amount = re.search(r"\d+(?:[,.]\d{1,2})?\s*₽", text)
+        day = re.search(r"\d{4}-\d{2}-\d{2}|\b(?:позавчерашние|вчерашнее|сегодняшнего|позавчера|вчера|сегодня)\b", text, re.I)
+        if amount:
+            slots["amount_text"] = amount[0]
+        if day:
+            slots["date_text"] = day[0]
+        requests.append({"intent": "dispute_charge", "goal": "refund" if "верните" in phrase else "explain", "slots": slots})
     if not requests:
         goal = "clarify_balance_or_data" if phrase == "сколько осталось" else "clarify"
         requests.append({"intent": "unknown", "goal": goal, "slots": {}})
