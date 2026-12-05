@@ -1,18 +1,22 @@
 import asyncio
 import json
+from typing import get_args
 
 import httpx
 import pytest
 
+from app.dialogue.intents import Intent, ROUTES
 from app.dialogue.routing import route_text
 
 
-def run_turn(text, handler):
+def run_turn(text, handler, *, pending_clarification=None):
     async def turn():
         async with httpx.AsyncClient(
             base_url="https://model.example/v1", transport=httpx.MockTransport(handler)
         ) as client:
-            return await route_text(text, client=client, model="test-model")
+            return await route_text(
+                text, client=client, model="test-model", pending_clarification=pending_clarification
+            )
 
     return asyncio.run(turn())
 
@@ -121,3 +125,162 @@ def test_a_labelled_secret_without_a_question_stays_local():
 
     route = run_turn("код из СМС: 123456", forbidden)
     assert (route.decision, route.next_step) == ("clarify", "ask")
+
+
+def test_route_catalog_covers_all_case_intents():
+    intents = set(get_args(Intent))
+    assert len(intents) == 16
+    assert {intent for intent, _ in ROUTES} == intents
+
+
+@pytest.mark.parametrize(
+    ("text", "intent", "goal", "slots", "decision", "next_step"),
+    [
+        ("Инет отвалился", "internet_not_working", "diagnose", {}, "self", "diagnose_internet"),
+        ("Какой у меня тариф на сегодня?", "check_tariff", "read", {}, "self", "read_tariff"),
+        ("Звонки не проходят совсем", "no_connection", "diagnose", {}, "handoff", "offer_handoff"),
+        ("За что сняли плату утром?", "dispute_charge", "explain", {"date_text": "утром"}, "self", "find_charge"),
+        (
+            "Утром пополнил на 120 ₽, денег нет", "payment_not_credited", "diagnose",
+            {"date_text": "Утром", "amount_text": "120 ₽"}, "self", "check_recent_payments",
+        ),
+        ("Симку потерял, заблокируйте номер", "number_lock", "lock", {}, "handoff", "offer_handoff"),
+        ("Сайты через SIM открываются очень долго", "slow_internet", "diagnose", {}, "self", "read_internet_facts"),
+        ("Подберите мне другой тариф", "change_tariff", "change", {}, "handoff", "offer_handoff"),
+        ("Отключите Кино", "disable_service", "deactivate", {"service_text": "Кино"}, "self", "offer_service_change"),
+        ("Роуминг в Грузии", "roaming", "lookup", {"country_text": "Грузии"}, "self", "search_kb"),
+        (
+            "Как включить режим модема на Samsung?", "device_settings", "guide",
+            {"device_text": "Samsung"}, "self", "search_kb",
+        ),
+        ("Какого числа снимется плата в следующий раз?", "next_charge_date", "read", {}, "self", "read_billing_date"),
+        ("Гиги ещё остались в пакете?", "package_status", "read", {}, "self", "read_package"),
+        ("Добавьте 5 ГБ", "enable_service", "activate", {"service_text": "5 ГБ"}, "self", "offer_service_change"),
+        ("Сколько денег сейчас на балансе?", "check_balance", "read", {}, "self", "read_balance"),
+        ("Доброе утро", "unknown", "clarify", {}, "clarify", "ask"),
+        ("Позовите человека, пожалуйста", "unknown", "escalate", {}, "handoff", "offer_handoff"),
+        ("Разблокируйте мой номер", "number_lock", "unlock", {}, "handoff", "offer_handoff"),
+        ("Снимите все подписки разом", "disable_service", "escalate", {}, "handoff", "offer_handoff"),
+        ("Досрочно обновите мой текущий пакет", "package_status", "renew", {}, "handoff", "offer_handoff"),
+        (
+            "Поправил APN по инструкции, но это не помогло", "device_settings", "escalate",
+            {}, "handoff", "offer_handoff",
+        ),
+    ],
+)
+def test_case_intents_return_the_expected_server_plan(text, intent, goal, slots, decision, next_step):
+    route = run_turn(text, lambda _: model_response({"intent": intent, "goal": goal, "slots": slots}))
+
+    assert (route.decision, route.next_step) == (decision, next_step)
+    assert (route.requests[0].intent, route.requests[0].goal) == (intent, goal)
+
+
+@pytest.mark.parametrize(
+    ("text", "intent", "goal", "slots", "question"),
+    [
+        ("Со связью какая-то беда", "no_connection", "clarify", {}, "Что именно не работает"),
+        ("Оплату так и не вижу", "payment_not_credited", "diagnose", {}, "Когда и на какую сумму"),
+        (
+            "В понедельник пополнил, а денег нет", "payment_not_credited", "diagnose",
+            {"date_text": "В понедельник"}, "На какую сумму",
+        ),
+        (
+            "Закинул 120 ₽, пополнение не видно", "payment_not_credited", "diagnose",
+            {"amount_text": "120 ₽"}, "Когда вы пополнили",
+        ),
+        ("Хочу отключить подписку", "disable_service", "deactivate", {}, "Какую услугу"),
+        ("Нужен дополнительный пакет", "enable_service", "activate", {}, "Какую услугу или пакет"),
+        ("Что по роумингу за границей?", "roaming", "lookup", {}, "О какой стране"),
+        ("Как настроить APN?", "device_settings", "guide", {}, "На каком устройстве"),
+        ("Мои остатки по пакету", "package_status", "clarify", {}, "Что проверить в пакете"),
+    ],
+)
+def test_clarification_keeps_the_recognized_intent(text, intent, goal, slots, question):
+    route = run_turn(text, lambda _: model_response({"intent": intent, "goal": goal, "slots": slots}))
+
+    assert (route.decision, route.next_step) == ("clarify", "ask")
+    assert route.requests[0].intent == intent
+    assert route.question is not None and route.question.startswith(question)
+
+
+@pytest.mark.parametrize(
+    ("text", "payload"),
+    [
+        ("Узнать тариф", {"intent": "check_tariff", "goal": "activate", "slots": {}}),
+        ("Подключите Кино", {"intent": "enable_service", "goal": "activate", "slots": {"service_id": 1244}}),
+        (
+            "Подключите Кино",
+            {"intent": "enable_service", "goal": "activate", "slots": {"service_text": "Кино"}, "confirmed": True},
+        ),
+        ("Подключите Кино", {"intent": "enable_service", "goal": "activate", "slots": {"service_text": "Музыка"}}),
+        ("Баланс в Грузии", {"intent": "check_balance", "goal": "read", "slots": {"country_text": "Грузии"}}),
+        ("Подключите, код из СМС: 222333", {"intent": "enable_service", "goal": "activate", "slots": {"service_text": "[скрыто]"}}),
+    ],
+)
+def test_new_intents_reject_invalid_or_privileged_model_output(text, payload):
+    route = run_turn(text, lambda _: model_response(payload))
+
+    assert (route.decision, route.next_step, route.requests) == ("clarify", "ask", ())
+
+
+def test_mixed_service_and_balance_require_clarification_before_any_plan():
+    route = run_turn(
+        "Добавьте 5 ГБ и проверьте деньги",
+        lambda _: model_response(
+            {"intent": "enable_service", "goal": "activate", "slots": {"service_text": "5 ГБ"}},
+            {"intent": "check_balance", "goal": "read", "slots": {}},
+        ),
+    )
+
+    assert (route.decision, route.next_step) == ("clarify", "ask")
+    assert {request.intent for request in route.requests} == {"enable_service", "check_balance"}
+
+
+@pytest.mark.parametrize(
+    ("reply", "intent", "next_step"),
+    [
+        ("Деньги", "check_balance", "read_balance"),
+        ("  ГИГАБАЙТЫ! ", "package_status", "read_package"),
+    ],
+)
+def test_short_followup_resolves_the_previous_balance_or_data_question(reply, intent, next_step):
+    first = run_turn(
+        "Сколько осталось?",
+        lambda _: model_response({"intent": "unknown", "goal": "clarify_balance_or_data", "slots": {}}),
+    )
+    assert first.question == "Деньги или гигабайты?"
+    assert first.clarification == "balance_or_data"
+
+    def forbidden(_):
+        pytest.fail("A recognized short followup must not call the model")
+
+    followup = run_turn(reply, forbidden, pending_clarification=first.clarification)
+
+    assert (followup.decision, followup.next_step) == ("self", next_step)
+    assert followup.requests[0].intent == intent
+    assert followup.clarification is None
+
+
+def test_without_pending_clarification_the_same_word_uses_the_model():
+    calls = []
+
+    def classify(request):
+        calls.append(json.loads(request.content)["messages"][-1]["content"])
+        return model_response({"intent": "unknown", "goal": "clarify", "slots": {}})
+
+    route = run_turn("Деньги", classify)
+
+    assert calls == ["Деньги"]
+    assert (route.decision, route.next_step, route.clarification) == ("clarify", "ask", None)
+
+
+@pytest.mark.parametrize("text", ["Интернет не работает", "Услуга Интернет не работает"])
+def test_new_topic_after_clarification_uses_the_model(text):
+    route = run_turn(
+        text,
+        lambda _: model_response({"intent": "internet_not_working", "goal": "diagnose", "slots": {}}),
+        pending_clarification="balance_or_data",
+    )
+
+    assert route.next_step == "diagnose_internet"
+    assert route.clarification is None
