@@ -10,11 +10,15 @@ import os
 from pathlib import Path
 import ssl
 from time import monotonic, time
+from typing import get_args
 from urllib.parse import urlencode
 from uuid import uuid4
 from weakref import WeakKeyDictionary
 
 import httpx
+
+from .dialogue.intents import Goal, Intent
+from .dialogue.routing import RequestSlots
 
 API_URL = "https://api.giga.chat/v1/"
 AUTH_URL = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
@@ -90,11 +94,11 @@ PARSE_SCHEMA = {
     "properties": {"requests": {"type": "array", "minItems": 1, "maxItems": 3, "items": {
         "type": "object", "additionalProperties": False, "required": ["intent", "goal", "slots"],
         "properties": {
-            "intent": {"type": "string", "enum": ["check_balance", "internet_not_working", "dispute_charge", "unknown"]},
-            "goal": {"type": "string", "enum": ["read", "diagnose", "explain", "refund", "clarify_balance_or_data", "clarify"]},
+            "intent": {"type": "string", "enum": list(get_args(Intent))},
+            "goal": {"type": "string", "enum": list(get_args(Goal))},
             "slots": {"type": "object", "additionalProperties": False, "properties": {
-                "amount_text": {"type": "string", "maxLength": 80},
-                "date_text": {"type": "string", "maxLength": 80},
+                name: {"type": field["type"], "maxLength": field["maxLength"]}
+                for name, field in RequestSlots.model_json_schema()["properties"].items()
             }},
         },
     }}},

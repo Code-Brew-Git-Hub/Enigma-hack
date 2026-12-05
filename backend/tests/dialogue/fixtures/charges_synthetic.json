@@ -1,0 +1,25 @@
+{
+  "source": "synthetic fixture for the normalized dialogue contract; not a raw stand response",
+  "operations": [
+    {
+      "id": "synthetic-film",
+      "occurred_on": "2026-12-04",
+      "amount_kopecks": 7900,
+      "description": "подписка Кино",
+      "service_name": "Кино"
+    },
+    {
+      "id": "synthetic-music",
+      "occurred_on": "2026-12-04",
+      "amount_kopecks": 7900,
+      "description": "подписка Музыка",
+      "service_name": "Музыка"
+    },
+    {
+      "id": "synthetic-package",
+      "occurred_on": "2026-12-03",
+      "amount_kopecks": 12950,
+      "description": "дополнительный пакет"
+    }
+  ]
+}
