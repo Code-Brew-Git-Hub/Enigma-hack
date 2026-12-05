@@ -1,4 +1,5 @@
-from typing import Literal
+from datetime import date
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -51,3 +52,61 @@ class ErrorEvent(TurnEvent):
     type: Literal["error"] = "error"
     code: str
     message: str
+
+
+NonNegativeInt = Annotated[int, Field(ge=0)]
+DiagnosisReason = Annotated[int, Field(ge=1, le=8)]
+BillingField = Literal[
+    "balance_kopecks",
+    "subscription_fee_kopecks",
+    "remaining_internet_bytes",
+    "billing_status",
+    "next_billing_date",
+    "allowlist_restriction_active",
+    "service_codes",
+    "service_list_complete",
+]
+DiagnosisNextStep = Literal[
+    "show_allowed_services",
+    "open_sim_verification",
+    "top_up_then_toggle_airplane_mode",
+    "offer_tariff_reset_or_extra_data",
+    "top_up_balance",
+    "offer_enable_mobile_internet",
+    "offer_disable_accessible_internet",
+    "check_apn_settings",
+]
+
+
+class BillingSnapshot(BaseModel):
+    """Normalized billing data for the current subscriber."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    balance_kopecks: int | None = None
+    subscription_fee_kopecks: NonNegativeInt | None = None
+    remaining_internet_bytes: NonNegativeInt | None = None
+    billing_status: int | None = None
+    next_billing_date: date | None = None
+    allowlist_restriction_active: bool | None = None
+    service_codes: list[int] = Field(default_factory=list)
+    service_list_complete: bool = False
+
+
+class CheckedFact(BaseModel):
+    """A verified value copied from the named field in the billing snapshot."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    field: BillingField
+    value: int | bool | date | list[int]
+
+
+class DiagnosisResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    reason: DiagnosisReason | None
+    checked_facts: list[CheckedFact]
+    top_up_kopecks: NonNegativeInt | None
+    next_step: DiagnosisNextStep | None
+    missing_fact: BillingField | None
