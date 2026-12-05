@@ -125,19 +125,21 @@ def build_charge_reply(
         return ChargeReply("unavailable", "Не удалось получить детализацию. Попробуйте позже или обратитесь к оператору.")
 
     in_period = [operation for operation in operations if period.start <= operation.occurred_on <= period.end]
-    if not in_period:
-        return ChargeReply("empty_period", "В детализации за этот период списаний нет.")
-
     matching = [operation for operation in in_period if amount is None or operation.amount_kopecks == amount]
-    if not matching:
-        return ChargeReply("not_found", "За этот период не нашёл списания на указанную сумму.")
-
     choices = tuple(sorted(matching, key=lambda operation: (operation.occurred_on, operation.id), reverse=True))
     if selected_id is not None:
         selected = [operation for operation in choices if operation.id == selected_id]
         if len(selected) != 1:
-            return ChargeReply("invalid_selection", "Выберите списание из текущего списка.", choices=choices)
+            return ChargeReply(
+                "invalid_selection",
+                "Этот список списаний уже устарел. Запросите списания за нужный период ещё раз.",
+                choices=choices,
+            )
         [operation] = selected
+    elif not in_period:
+        return ChargeReply("empty_period", "В детализации за этот период списаний нет.")
+    elif not choices:
+        return ChargeReply("not_found", "За этот период не нашёл списания на указанную сумму.")
     elif len(choices) > 1:
         return ChargeReply("choose_operation", "Нашёл несколько списаний. Какое объяснить?", choices=choices)
     else:

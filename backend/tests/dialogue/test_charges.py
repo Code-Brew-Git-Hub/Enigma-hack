@@ -71,6 +71,19 @@ def test_duplicates_are_never_silently_selected(charges):
     assert reply.operation is None
 
 
+@pytest.mark.parametrize("operation_ids", [(), ("synthetic-package",), ("synthetic-music",)])
+def test_stale_selection_is_reported_when_refreshed_matches_are_empty(charges, operation_ids):
+    remaining = [charge for charge in charges if charge.id in operation_ids]
+    reply = build_charge_reply(
+        ChargePeriod(YESTERDAY, YESTERDAY), remaining, amount_text="100 ₽", selected_id="vanished-id",
+    )
+
+    assert reply.status == "invalid_selection"
+    assert reply.operation is None
+    assert reply.choices == ()
+    assert "Запросите списания" in reply.message
+
+
 def test_empty_period_missing_amount_and_failed_read_are_distinct(charges):
     assert build_charge_reply(ChargePeriod(TODAY, TODAY), charges).status == "empty_period"
     assert build_charge_reply(ChargePeriod(YESTERDAY, YESTERDAY), []).status == "empty_period"
