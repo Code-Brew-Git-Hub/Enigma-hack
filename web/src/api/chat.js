@@ -12,6 +12,7 @@ function invalidStream() {
 }
 
 function parseEvent(line) {
+  if (line.length > 65536) throw invalidStream();
   let event;
   try {
     event = JSON.parse(line);
@@ -42,7 +43,11 @@ export async function* readChatEvents(body) {
   try {
     while (true) {
       const { done, value } = await reader.read();
-      pending += decoder.decode(value, { stream: !done });
+      try {
+        pending += decoder.decode(value, { stream: !done });
+      } catch {
+        throw invalidStream();
+      }
       const lines = pending.split('\n');
       pending = done ? '' : lines.pop();
 
@@ -86,6 +91,9 @@ export async function* requestChat(text, signal, sessionToken) {
     );
   }
   if (!response.ok) {
+    if (response.status === 503) {
+      throw new ChatError('billing_unavailable', 'Данные счёта временно недоступны. Попробуйте позже.');
+    }
     throw new ChatError('http_error', 'Чат временно недоступен. Попробуйте ещё раз.');
   }
   if (!response.headers.get('content-type')?.toLowerCase().includes(streamType)) {

@@ -1,6 +1,7 @@
 """Read-only stand adapter. The only external operation is GET /profile."""
 
 import hashlib
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal, DecimalException
@@ -17,7 +18,12 @@ class InvalidStandSession(Exception):
 
 
 class StandUnavailable(Exception):
-    pass
+    def __init__(self, reason="unavailable"):
+        self.reason = reason if reason in {
+            "unavailable", "configuration", "timeout", "transport", "upstream_status",
+            "response_too_large", "invalid_profile",
+        } else "unavailable"
+        super().__init__(self.reason)
 
 
 @dataclass(frozen=True)
@@ -26,8 +32,18 @@ class StandSession:
     snapshot: BillingSnapshot = field(repr=False)
 
 
+class NoCookies(DefaultCookiePolicy):
+    # A connection pool is shared; subscriber cookies must never be shared.
+    def set_ok(self, cookie, request):
+        return False
+
+    def return_ok(self, cookie, request):
+        return False
+
+
 def client() -> httpx.AsyncClient:
-    return httpx.AsyncClient(base_url=STAND_URL, timeout=10, follow_redirects=False)
+    return httpx.AsyncClient(base_url=STAND_URL, timeout=10, follow_redirects=False,
+                             cookies=CookieJar(policy=NoCookies()))
 
 
 def money(value, unit):
@@ -108,26 +124,35 @@ def normalize(profile: dict) -> BillingSnapshot:
     )
 
 
-async def resolve(authorization: str | None) -> StandSession:
+async def resolve(authorization: str | None, *, connection: httpx.AsyncClient | None = None) -> StandSession:
     scheme, _, token = (authorization or "").partition(" ")
     if scheme.lower() != "bearer" or not token or token.startswith("demo-") or any(c.isspace() for c in token):
         raise InvalidStandSession()
     try:
-        async with client() as connection:
+        if connection is not None:
             response = await connection.get("/profile", headers={"Authorization": "Bearer " + token})
+        else:
+            async with client() as temporary:
+                response = await temporary.get("/profile", headers={"Authorization": "Bearer " + token})
         if response.status_code in (401, 403):
             raise InvalidStandSession()
-        if response.status_code != 200 or len(response.content) > 2 * 1024 * 1024:
-            raise StandUnavailable()
+        if response.status_code != 200:
+            raise StandUnavailable("upstream_status")
+        if len(response.content) > 2 * 1024 * 1024:
+            raise StandUnavailable("response_too_large")
         profile = response.json()
         if not isinstance(profile, dict):
-            raise StandUnavailable()
+            raise StandUnavailable("invalid_profile")
         owner = profile.get("owner")
         identity = owner.get("msisdn") if isinstance(owner, dict) else None
         if not isinstance(identity, str) or not identity:
-            raise StandUnavailable()
+            raise StandUnavailable("invalid_profile")
         # Do not keep bearer tokens, raw profiles or phone numbers in session/audit.
         subscriber = hashlib.sha256(identity.encode()).hexdigest()[:16]
         return StandSession(subscriber, normalize(profile))
-    except (httpx.HTTPError, ValueError, TypeError, DecimalException):
-        raise StandUnavailable() from None
+    except httpx.TimeoutException:
+        raise StandUnavailable("timeout") from None
+    except httpx.HTTPError:
+        raise StandUnavailable("transport") from None
+    except (ValueError, TypeError, DecimalException):
+        raise StandUnavailable("invalid_profile") from None
