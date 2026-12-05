@@ -39,10 +39,12 @@ python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 | `Authorization: Bearer demo-diag-status-null` | Причина пока не определена, `reason: null`, `top_up_kopecks: null` и объяснение про неизвестный статус. |
 
 После `accepted` сервер возвращает `result` с `mode: "diagnosis_preview"` и
-карточкой `type: "diagnosis"`. Она содержит `title`, `reason`, `top_up_kopecks`,
-`currency` и `next_step_text`. При `top_up_kopecks: null` сумму и кнопку
-пополнения скрываем. `decision: "handoff"` указывает маршрут и не означает,
-что запрос уже передан оператору.
+полем `diagnosis`. Оно содержит `reason`, `checked_facts`, `top_up_kopecks`,
+`next_step` и `missing_fact` из `DiagnosisResult`, включая явные `null`.
+`turn_id` остаётся на уровне события. В `cards` по-прежнему приходит карточка
+`type: "diagnosis"` с готовыми `title` и `next_step_text`. При
+`top_up_kopecks: null` сумму и кнопку пополнения скрываем. `decision: "handoff"`
+указывает маршрут и не означает, что запрос уже передан оператору.
 
 Ответы подготовлены заранее для проверки экрана. По `turn_id` ищите
 `event=diagnosis_preview` в журнале Uvicorn. Этот режим не вызывает правила

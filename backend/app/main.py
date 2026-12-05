@@ -52,6 +52,7 @@ async def stream_chat(text: str, session: DemoSession) -> AsyncIterator[str]:
             decision="self" if preview.expected.reason is not None else "handoff",
             cards=[build_diagnosis_card(preview.expected)],
             message="Предпросмотр на тестовых данных",
+            diagnosis=preview.expected,
         )
         yield result.model_dump_json() + "\n"
         return

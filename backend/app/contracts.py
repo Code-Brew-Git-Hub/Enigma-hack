@@ -52,10 +52,6 @@ class ResultEvent(TurnEvent):
     message: str | None = None
 
 
-class DiagnosisPreviewEvent(ResultEvent):
-    mode: Literal["diagnosis_preview"] = "diagnosis_preview"
-
-
 class ErrorDetail(BaseModel):
     code: str
     message: str
@@ -125,3 +121,8 @@ class DiagnosisResult(BaseModel):
     top_up_kopecks: NonNegativeInt | None
     next_step: DiagnosisNextStep | None
     missing_fact: BillingField | None
+
+
+class DiagnosisPreviewEvent(ResultEvent):
+    mode: Literal["diagnosis_preview"] = "diagnosis_preview"
+    diagnosis: DiagnosisResult
