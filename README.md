@@ -1,5 +1,7 @@
 # EnigmaHack
 
+[Сценарий показа, цифры и условия приёмки](docs/demo.md).
+
 Для технической проверки существующего WebView на телефоне в локальной сети
 подготовлен [кандидат мобильного входа](docs/mobile-entry-candidate.md):
 `python backend/scripts/run_mobile_demo.py` собирает клиент и запускает

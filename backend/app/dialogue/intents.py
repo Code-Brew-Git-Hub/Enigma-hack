@@ -28,7 +28,7 @@ Decision = Literal["self", "clarify", "handoff"]
 NextStep = Literal[
     "read_balance", "diagnose_internet", "find_charge", "read_tariff", "check_recent_payments",
     "read_internet_facts", "offer_service_change", "search_kb", "read_billing_date",
-    "read_package", "ask", "offer_handoff", "stay_in_chat",
+    "read_package", "read_account_overview", "ask", "offer_handoff", "stay_in_chat",
 ]
 
 GENERAL_QUESTION = "С чем помочь: с интернетом, списаниями или балансом?"

@@ -34,7 +34,8 @@ from .contracts import (
     ResultEvent,
 )
 from .diagnosis_card import build_diagnosis_card
-from .dialogue.routing import route_text
+from .dialogue.intents import NextStep
+from .dialogue.routing import account_read_steps, route_text
 from .dialogue.clarification import resolve_clarification, resolve_request_ordinal
 from .dialogue_state import DialogueStateStore, session_fingerprint
 from .model_client import ModelConnection, model_connection
@@ -65,6 +66,21 @@ app = FastAPI(title="EnigmaHack — сервер поддержки", lifespan=l
 app.state.dialogue_states = DialogueStateStore()
 app.state.charge_execution = ChargeExecution()
 audit = logging.getLogger("uvicorn.error").getChild("enigma.billing")
+
+
+def account_card(step: NextStep, snapshot: BillingSnapshot, profile: dict | None):
+    if step == "read_balance":
+        return BalanceCard(amount_kopecks=snapshot.balance_kopecks)
+    if step == "read_tariff":
+        return TariffCard(name=stand.tariff_name(profile) if profile is not None else None,
+                          subscription_fee_kopecks=snapshot.subscription_fee_kopecks)
+    if step == "read_billing_date":
+        return BillingDateCard(next_billing_date=snapshot.next_billing_date)
+    if step == "read_package":
+        if profile is not None:
+            return NativePackageCard(remaining_gigabytes=stand.package_gigabytes(profile))
+        return PackageCard(remaining_internet_bytes=snapshot.remaining_internet_bytes)
+    raise ValueError(f"Unsupported account card: {step}")
 
 
 @app.middleware("http")
@@ -198,13 +214,27 @@ async def stream_chat(
                           message=None if card else "Выберите одну доступную услугу в разделе «Услуги».").model_dump_json() + "\n"
         return
 
-    if route.decision == "self" and route.next_step in ("read_tariff", "read_billing_date"):
-        yield ProgressEvent(turn_id=turn_id, seq=2, message="Проверяю тариф…").model_dump_json() + "\n"
-        snapshot = session.snapshot if mode == "stand" else await read_snapshot(session)
-        card = (TariffCard(name=stand.tariff_name(session.profile) if mode == "stand" else None,
-                           subscription_fee_kopecks=snapshot.subscription_fee_kopecks)
-                if route.next_step == "read_tariff" else BillingDateCard(next_billing_date=snapshot.next_billing_date))
-        yield ResultEvent(turn_id=turn_id, seq=3, decision="self", cards=[card]).model_dump_json(exclude={"message"}) + "\n"
+    if route.decision == "self" and route.next_step in ("read_tariff", "read_billing_date", "read_account_overview"):
+        overview = route.next_step == "read_account_overview"
+        progress = "Проверяю данные счёта…" if overview else "Проверяю тариф…"
+        yield ProgressEvent(turn_id=turn_id, seq=2, message=progress).model_dump_json() + "\n"
+        steps = account_read_steps(route.requests) if overview else (route.next_step,)
+        try:
+            if isinstance(session, stand.StandSession):
+                snapshot, profile = session.snapshot, session.profile
+            else:
+                snapshot, profile = await read_snapshot(session), None
+            cards = [account_card(step, snapshot, profile) for step in steps]
+        except Exception:
+            audit.error("mode=%s event=account_read_failed turn_id=%s", mode, turn_id)
+            error = ErrorEvent(turn_id=turn_id, seq=3, code="billing_unavailable",
+                               message="Не удалось получить данные счёта. Попробуйте позже.")
+            yield error.model_dump_json() + "\n"
+            return
+        if overview:
+            audit.info("mode=%s event=account_overview_read turn_id=%s subscriber=%s routing=%s",
+                       mode, turn_id, session.subscriber, model.source)
+        yield ResultEvent(turn_id=turn_id, seq=3, decision="self", cards=cards).model_dump_json(exclude={"message"}) + "\n"
         return
 
     if route.decision != "self" or route.next_step not in ("read_balance", "diagnose_internet", "read_package"):

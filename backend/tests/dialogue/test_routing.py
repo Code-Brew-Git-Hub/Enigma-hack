@@ -103,6 +103,34 @@ def test_multiple_requests_ask_which_to_handle_first():
     assert len(route.requests) == 2
 
 
+def test_distinct_account_reads_share_a_route_without_a_selection_prompt():
+    route = run_turn(
+        "Покажите остаток пакета, тариф и баланс",
+        lambda _: model_response(
+            {"intent": "package_status", "goal": "read", "slots": {}},
+            {"intent": "check_tariff", "goal": "read", "slots": {}},
+            {"intent": "check_balance", "goal": "read", "slots": {}},
+        ),
+    )
+
+    assert (route.decision, route.next_step) == ("self", "read_account_overview")
+    assert [request.intent for request in route.requests] == ["package_status", "check_tariff", "check_balance"]
+    assert route.mixed_choice_question is None
+
+
+def test_account_read_and_kb_request_still_ask_for_a_choice():
+    route = run_turn(
+        "Где APN на Android и какой тариф?",
+        lambda _: model_response(
+            {"intent": "device_settings", "goal": "guide", "slots": {"device_text": "Android"}},
+            {"intent": "check_tariff", "goal": "read", "slots": {}},
+        ),
+    )
+
+    assert (route.decision, route.next_step) == ("clarify", "ask")
+    assert len(route.mixed_choices) == 2
+
+
 @pytest.fixture
 def mixed_requests():
     return run_turn(

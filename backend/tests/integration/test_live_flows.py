@@ -109,6 +109,25 @@ def test_source_package_tariff_date_and_live_detail(live):
     assert all(r.method == "GET" for r in calls)
 
 
+@pytest.mark.parametrize(("text", "expected"), [
+    ("Баланс и дата списания", {"balance": ("amount_kopecks", 30000),
+                               "billing_date": ("next_billing_date", "2026-12-23")}),
+    ("Мой тариф и остаток пакета", {"tariff": ("name", "Тестовый тариф"),
+                                   "package": ("remaining_gigabytes", "22.800000001")}),
+])
+def test_account_cards_share_one_verified_profile(live, text, expected):
+    client, _, calls, _ = live
+    result = chat(client, text, uuid4())
+
+    assert result["decision"] == "self"
+    cards = {card["type"]: card for card in result["cards"]}
+    assert cards.keys() == expected.keys()
+    assert len(result["cards"]) == len(expected)
+    for kind, (field, value) in expected.items():
+        assert cards[kind][field] == value
+    assert [(request.method, request.url.path) for request in calls] == [("GET", "/profile")]
+
+
 def test_live_choices_are_rechecked_and_isolated(live):
     client, data, _, _ = live
     conversation = uuid4()
