@@ -85,6 +85,21 @@ def test_demo_diagnosis_profile_has_a_tariff_and_date_but_missing_data_stay_unkn
         assert send(client, "Дата списания", "demo-missing")["cards"][0]["next_billing_date"] is None
 
 
+def test_colloquial_internet_replies_and_an_explicit_new_topic(conversation):
+    client, calls = conversation
+    expected = "Интернет не работает или хотите проверить, сколько гигабайт осталось?"
+    token = "demo-diag-status-3"
+    assert send(client, "Привет, у нас нихуя не грузит", token)["message"] == expected
+    assert send(client, "с инетом", token)["message"] == expected
+    result = send(client, "не работает я же сказал выше", token)
+    assert result["diagnosis"]["reason"] == 3
+    assert send(client, "с интернетом", token)["message"] == expected
+    assert send(client, "гигабайты давай", token)["cards"][0]["remaining_internet_bytes"] == 0
+    assert send(client, "с интернетом", token)["message"] == expected
+    send(client, "не работает приложение банка", token)
+    assert calls == ["не работает приложение банка"]
+
+
 def test_scope_and_roaming_followup_stay_bound_to_the_conversation(monkeypatch):
     seen = []
 

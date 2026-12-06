@@ -1,3 +1,4 @@
+import re
 from typing import Literal
 
 from .intents import Goal, Intent
@@ -27,6 +28,15 @@ _INTERNET_ACTIONS: dict[str, tuple[Intent, Goal]] = {
     "гигабайты": ("package_status", "read"),
     "сколько осталось": ("package_status", "read"),
 }
+_VAGUE_LOADING_FAILURE = re.compile(
+    r"(?:(?:привет|здравствуйте)[, ]+)?(?:у нас |у меня )?"
+    r"(?:(?:ничего|вообще|нихуя|ни хрена|нифига) )*не (?:грузит|грузится|загружается)"
+)
+_BEFORE_ACTION = re.compile(r"^(?:(?:ну|давай|давайте|пожалуйста)[, ]+)+")
+_AFTER_ACTION = re.compile(
+    r"[, ]+(?:давай|давайте|пожалуйста|я (?:же )?(?:сказал[аи]?|писал[аи]?)"
+    r"(?: (?:выше|уже))?|как я (?:уже )?(?:сказал[аи]?|писал[аи]?))$"
+)
 _ORDINAL_REQUESTS = {
     "1": 0, "первый": 0, "первое": 0, "первый вопрос": 0,
     "2": 1, "второй": 1, "второе": 1, "второй вопрос": 1,
@@ -46,7 +56,11 @@ def resolve_clarification(text: str, pending: ClarificationKind | None) -> tuple
     if reply in _INTERNET_TOPIC:
         return "internet_not_working", "clarify"
     if pending == "internet_topic":
-        return _INTERNET_ACTIONS.get(reply)
+        answer = _AFTER_ACTION.sub("", _BEFORE_ACTION.sub("", reply))
+        if answer in _INTERNET_ACTIONS:
+            return _INTERNET_ACTIONS[answer]
+    if _VAGUE_LOADING_FAILURE.fullmatch(reply):
+        return "internet_not_working", "clarify"
     return None
 
 

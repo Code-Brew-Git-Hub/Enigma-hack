@@ -31,7 +31,8 @@ def test_chat_uses_only_relevant_kb_excerpts(monkeypatch, country_section, statu
         queries.append(query)
         if query == "настройка APN":
             return httpx.Response(200, json={"results": [
-                {"title": "Интернет", "section": "Android", "text": "APN: test.example", "url": ""},
+                {"title": "Интернет", "section": "Особенности",
+                 "text": "Тарификация не относится к настройке.\nAPN: test.example\nОграничение скорости.", "url": ""},
                 {"title": "Роуминг", "section": "Архив", "text": "999 ₽"},
             ]})
         return httpx.Response(status, json={"results": [
@@ -85,6 +86,7 @@ def test_chat_uses_only_relevant_kb_excerpts(monkeypatch, country_section, statu
         assert [e["type"] for e in apn] == ["accepted", "progress", "result"]
         assert "APN: test.example" in apn[-1]["message"]
         assert "999" not in apn[-1]["message"]
+        assert "Ограничение скорости" not in apn[-1]["message"]
 
     assert queries == ["роуминг Турции", "настройка APN"]
     assert calls == [("GET", "/profile"), ("GET", "/profile"), ("GET", "/kb/search"),

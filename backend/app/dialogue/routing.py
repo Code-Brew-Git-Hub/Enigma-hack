@@ -133,6 +133,12 @@ async def route_text(
             "Например, «А в Турции?» → roaming/lookup, country_text=«Турции». "
             "При явной новой теме классифицируй её без этого контекста."
         )
+    elif pending_clarification == "internet_topic":
+        instructions += (
+            "\nТы уточнил, не работает ли мобильный интернет или нужно проверить остаток пакета. "
+            "Если реплика отвечает на этот вопрос, выбери internet_not_working/diagnose "
+            "или package_status/read соответственно. Явную новую тему разбирай отдельно."
+        )
 
     try:
         response = await client.post(

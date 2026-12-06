@@ -81,6 +81,15 @@ async def reply(
         else:
             relevant = (_MODEM if modem else _APN).search(excerpt)
         if relevant:
+            if not roaming and not modem and not _APN.search(section):
+                lines = [line.strip() for line in excerpt.splitlines() if line.strip()]
+                selected = []
+                for index, line in enumerate(lines):
+                    if _APN.search(line):
+                        selected.append(line)
+                        if line.endswith(":") and index + 1 < len(lines):
+                            selected.append(lines[index + 1])
+                excerpt = "\n".join(dict.fromkeys(selected))
             source = " · ".join(dict.fromkeys(part for part in (title, section) if part))
             block = f"Из справочника Мотива «{source}»\n{excerpt}"
             if block not in excerpts:
