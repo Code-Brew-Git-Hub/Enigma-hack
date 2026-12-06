@@ -43,6 +43,7 @@ from .rules.internet import diagnose_internet
 from .session import DemoSession, resolve_demo_session
 from . import operations
 from .dialogue.handoff import build_handoff_payload
+from .dialogue.privacy import PHONE_NUMBER, redact_sensitive_values
 from .dialogue.charges import build_charge_reply, resolve_charge_period
 
 @asynccontextmanager
@@ -186,7 +187,14 @@ async def stream_chat(
                     slots.date_text or verified.occurred_on.isoformat(), today=stand.today())
                 verified = build_charge_reply(period, (verified,), amount_text=slots.amount_text or None).operation
         payload = build_handoff_payload(route, redacted_question=text, verified_charge=verified)
-        offer_id = operations.store().create(session_key, "handoff_offer", payload)
+        offer_data = payload
+        if not refund_handoff:
+            # main used the entire redacted question as part of the journal key.
+            full_question = PHONE_NUMBER.sub("[скрыто]", redact_sensitive_values(text))
+            legacy_payload = {**payload, "question": full_question}
+            legacy_key = operations.handoff_key("stand:" + session.subscriber, legacy_payload)
+            offer_data = {"payload": payload, "legacy_key": legacy_key}
+        offer_id = operations.store().create(session_key, "handoff_offer", offer_data)
         yield ResultEvent(turn_id=turn_id, seq=2, decision="handoff",
                           cards=[HandoffOfferCard(offer_id=offer_id, summary=payload["summary"], checked=payload["checked"])],
                           message="Могу передать вопрос и результаты проверок оператору.").model_dump_json() + "\n"
@@ -517,5 +525,7 @@ async def confirm_handoff(offer_id: str, request: Request):
     row = operations.store().get(offer_id, owner)
     if not row or row["kind"] != "handoff_offer" or row["expires"] <= time():
         raise HTTPException(404)
-    result = await operations.deliver(session, row["data"], offer_id=offer_id)
+    data = row["data"]
+    result = await operations.deliver(session, data.get("payload", data), offer_id=offer_id,
+                                      legacy_key=data.get("legacy_key"))
     return JSONResponse({"handoff": result.model_dump()}, headers={"Cache-Control": "no-store"})

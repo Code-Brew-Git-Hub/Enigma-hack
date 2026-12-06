@@ -204,13 +204,18 @@ def public_state(row):
     return {"offer_id": row["id"], "status": row["state"]}
 
 
-async def deliver(session, payload, *, offer_id):
-    # Idempotency follows the subscriber, surviving token refresh and conversation reset.
-    owner = "stand:" + session.subscriber
-    # Preserve journal keys created before topic-specific handoff summaries.
+def handoff_key(owner, payload):
     identity = payload if payload["intent"] == "dispute_charge" else {**payload, "summary": "Нужна помощь оператора."}
-    key = hashlib.sha256((owner + json.dumps(identity, sort_keys=True, ensure_ascii=False)).encode()).hexdigest()
+    return hashlib.sha256((owner + json.dumps(identity, sort_keys=True, ensure_ascii=False)).encode()).hexdigest()
+
+
+async def deliver(session, payload, *, offer_id, legacy_key=None):
+    # Keep the pre-upgrade key even when the question sent to the stand is shortened.
+    owner = "stand:" + session.subscriber
+    key = handoff_key(owner, payload)
     journal = store()
+    if legacy_key and (journal.get(legacy_key, owner) or not journal.get(key, owner)):
+        key = legacy_key
     journal.create(owner, "handoff", {}, key=key)
     if journal.transition(key, owner, "offered", "unknown"):
         audit.info("mode=stand event=handoff_attempt offer_id=%s", offer_id)

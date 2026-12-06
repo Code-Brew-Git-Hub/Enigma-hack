@@ -369,3 +369,33 @@ def test_intent_claim_is_atomic(tmp_path):
     assert first.transition(key, "owner", "offered", "unknown")
     assert not second.transition(key, "owner", "offered", "unknown")
     assert second.get(key, "owner")["state"] == "unknown"
+
+
+def test_long_redacted_handoff_reuses_unknown_attempt_from_main(live):
+    import hashlib
+
+    from app.dialogue.privacy import PHONE_NUMBER, redact_sensitive_values
+
+    client, _, calls, _ = live
+    question = ("Передать оператору. " + "смскодx " * 245).strip()
+    full_question = PHONE_NUMBER.sub("[скрыто]", redact_sensitive_values(question))
+    assert len(question) <= 2000 < len(full_question)
+    # Derive the journal key exactly as the previous main did.
+    subscriber = hashlib.sha256(b"Bearer stand-a").hexdigest()[:16]
+    owner = "stand:" + subscriber
+    previous = {"summary": "Нужна помощь оператора.", "question": full_question,
+                "checked": [], "intent": "unknown"}
+    key = hashlib.sha256((owner + json.dumps(previous, sort_keys=True, ensure_ascii=False)).encode()).hexdigest()
+    journal = operations.store()
+    journal.create(owner, "handoff", {}, key=key)
+    assert journal.transition(key, owner, "offered", "unknown")
+
+    for _ in range(2):
+        conversation = uuid4()
+        card = chat(client, question, conversation)["cards"][0]
+        response = client.post(f"/api/handoffs/{card['offer_id']}/confirm", json={},
+                               headers=headers(conversation))
+        assert response.status_code == 200
+        assert response.json()["handoff"] == {"status": "unknown", "id": None}
+
+    assert not [request for request in calls if request.url.path == "/handoff"]
