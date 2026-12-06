@@ -1,4 +1,6 @@
 import asyncio
+from datetime import date
+
 from ..contracts import BillingSnapshot
 from ..session import DemoSession
 
@@ -8,6 +10,7 @@ _STATUS_3 = BillingSnapshot(
     subscription_fee_kopecks=35_000,
     remaining_internet_bytes=0,
     billing_status=3,
+    next_billing_date=date(2026, 12, 23),
     allowlist_restriction_active=False,
     service_codes=[1244],
     service_list_complete=True,

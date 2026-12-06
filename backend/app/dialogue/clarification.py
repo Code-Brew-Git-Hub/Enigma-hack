@@ -1,9 +1,9 @@
 from typing import Literal
 
-from .intents import Intent
+from .intents import Goal, Intent
 
 
-ClarificationKind = Literal["balance_or_data", "roaming_context"]
+ClarificationKind = Literal["balance_or_data", "internet_topic", "roaming_context"]
 
 _BALANCE_OR_DATA: dict[str, Intent] = {
     "деньги": "check_balance",
@@ -15,6 +15,17 @@ _BALANCE_OR_DATA: dict[str, Intent] = {
     "трафик": "package_status",
     "про гигабайты": "package_status",
     "остаток трафика": "package_status",
+    "интернет": "package_status",
+}
+_INTERNET_TOPIC = {"интернет", "с интернетом", "про интернет", "инет", "с инетом", "про инет", "мобильный интернет"}
+_INTERNET_ACTIONS: dict[str, tuple[Intent, Goal]] = {
+    "не работает": ("internet_not_working", "diagnose"),
+    "не грузит": ("internet_not_working", "diagnose"),
+    "пропал": ("internet_not_working", "diagnose"),
+    "остаток": ("package_status", "read"),
+    "остаток пакета": ("package_status", "read"),
+    "гигабайты": ("package_status", "read"),
+    "сколько осталось": ("package_status", "read"),
 }
 _ORDINAL_REQUESTS = {
     "1": 0, "первый": 0, "первое": 0, "первый вопрос": 0,
@@ -27,11 +38,16 @@ def _normalize_reply(text: str) -> str:
     return " ".join(text.casefold().strip(" .?!,…\t\n").split())
 
 
-def resolve_clarification(text: str, pending: ClarificationKind | None) -> Intent | None:
-    """Resolve short answers to a pending question provided by the server."""
-    if pending != "balance_or_data":
-        return None
-    return _BALANCE_OR_DATA.get(_normalize_reply(text))
+def resolve_clarification(text: str, pending: ClarificationKind | None) -> tuple[Intent, Goal] | None:
+    """Resolve a short topic or an answer to a question from this conversation."""
+    reply = _normalize_reply(text)
+    if pending == "balance_or_data" and reply in _BALANCE_OR_DATA:
+        return _BALANCE_OR_DATA[reply], "read"
+    if reply in _INTERNET_TOPIC:
+        return "internet_not_working", "clarify"
+    if pending == "internet_topic":
+        return _INTERNET_ACTIONS.get(reply)
+    return None
 
 
 def resolve_request_ordinal(text: str) -> int | None:

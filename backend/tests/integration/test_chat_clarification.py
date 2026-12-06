@@ -58,6 +58,33 @@ def send(client, text, token="demo-a"):
     return events[-1]
 
 
+def test_internet_topic_advances_the_dialogue_and_keeps_context_in_its_session(conversation):
+    client, calls = conversation
+    expected = "Интернет не работает или хотите проверить, сколько гигабайт осталось?"
+    assert send(client, "как дела")["message"] != expected
+    assert send(client, "интернет", "demo-diag-status-3")["message"] == expected
+    assert send(client, "с интернетом", "demo-diag-status-3")["message"] == expected
+    assert send(client, "не работает", "demo-b")["cards"] == []
+    diagnosed = send(client, "не работает", "demo-diag-status-3")
+    assert diagnosed["diagnosis"]["reason"] == 3
+    assert diagnosed["cards"][0]["top_up_kopecks"] == 5001
+    assert send(client, "Интернет", "demo-package-positive")["message"] == expected
+    package = send(client, "сколько осталось", "demo-package-positive")
+    assert package["cards"][0]["remaining_internet_bytes"] == 2_500_000_000
+    assert calls == ["как дела", "не работает"]
+
+
+def test_demo_diagnosis_profile_has_a_tariff_and_date_but_missing_data_stay_unknown(monkeypatch):
+    monkeypatch.setenv("BILLING_MODE", "simulator")
+    monkeypatch.setenv("MODEL_PROVIDER", "mock")
+    with TestClient(main.app) as client:
+        known = "demo-diag-status-3"
+        assert send(client, "Мой тариф", known)["cards"][0]["name"] == "Учебный тариф"
+        assert send(client, "Дата списания", known)["cards"][0]["next_billing_date"] == "2026-12-23"
+        assert send(client, "Мой тариф", "demo-missing")["cards"][0]["name"] is None
+        assert send(client, "Дата списания", "demo-missing")["cards"][0]["next_billing_date"] is None
+
+
 def test_scope_and_roaming_followup_stay_bound_to_the_conversation(monkeypatch):
     seen = []
 

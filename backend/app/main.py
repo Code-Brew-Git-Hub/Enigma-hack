@@ -78,8 +78,10 @@ def account_card(step: NextStep, snapshot: BillingSnapshot, profile: dict | None
     if step == "read_balance":
         return BalanceCard(amount_kopecks=snapshot.balance_kopecks)
     if step == "read_tariff":
-        return TariffCard(name=stand.tariff_name(profile) if profile is not None else None,
-                          subscription_fee_kopecks=snapshot.subscription_fee_kopecks)
+        name = stand.tariff_name(profile) if profile is not None else None
+        if profile is None and snapshot.subscription_fee_kopecks is not None:
+            name = "Учебный тариф"
+        return TariffCard(name=name, subscription_fee_kopecks=snapshot.subscription_fee_kopecks)
     if step == "read_billing_date":
         return BillingDateCard(next_billing_date=snapshot.next_billing_date)
     if step == "read_package":

@@ -53,6 +53,11 @@ ROUTES: dict[tuple[Intent, Goal], RouteSpec] = {
         "Мобильный интернет пропал или совсем не работает.", "self", "diagnose_internet",
         choice_label="Проверить, почему пропал интернет",
     ),
+    ("internet_not_working", "clarify"): RouteSpec(
+        "Назвали тему мобильного интернета без конкретной просьбы или жалобы.", "clarify", "ask",
+        "Интернет не работает или хотите проверить, сколько гигабайт осталось?",
+        choice_label="Уточнить вопрос об интернете",
+    ),
     ("check_tariff", "read"): RouteSpec(
         "Узнать название или абонплату текущего тарифа.", "self", "read_tariff",
         choice_label="Проверить текущий тариф",

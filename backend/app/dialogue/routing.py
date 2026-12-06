@@ -68,6 +68,8 @@ def _route_for_request(request: ParsedRequest) -> DialogueRoute:
     question = route.question if route.decision == "clarify" else None
     if request.goal == "clarify_balance_or_data":
         clarification = "balance_or_data"
+    elif (request.intent, request.goal) == ("internet_not_working", "clarify"):
+        clarification = "internet_topic"
     return DialogueRoute(route.decision, route.next_step, (request,), question, clarification)
 
 
@@ -110,9 +112,10 @@ async def route_text(
     if not text:
         return fallback
 
-    intent = resolve_clarification(text, pending_clarification)
-    if intent is not None:
-        return _route_for_request(ParsedRequest(intent=intent, goal="read", slots=RequestSlots()))
+    clarification = resolve_clarification(text, pending_clarification)
+    if clarification is not None:
+        intent, goal = clarification
+        return _route_for_request(ParsedRequest(intent=intent, goal=goal, slots=RequestSlots()))
 
     if pending_clarification is None and len(pending_mixed_requests) > 1:
         index = resolve_request_ordinal(text)
