@@ -1,0 +1,337 @@
+{
+  "revision": "df1d17567c768b7e63c3e79229b4f383e096a146",
+  "working_tree_dirty": false,
+  "backend_source_sha256": "0c01a08ca04b47a563872a9f4fa2a02dd0bd19756afe9314a0368b0c12494422",
+  "checked_at": "2026-12-06T04:37:47.176665+00:00",
+  "mode": "simulator",
+  "routing": "mock; clarification for known follow-ups",
+  "transport": "FastAPI TestClient",
+  "external_calls": 0,
+  "steps": [
+    {
+      "case": "positive",
+      "fixture": "demo-package-positive",
+      "request": {
+        "text": "Остаток пакета"
+      },
+      "http_status": 200,
+      "response": [
+        {
+          "turn_id": "99e8c0e1-f5b1-4374-a0d7-370a6e0480f4",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "99e8c0e1-f5b1-4374-a0d7-370a6e0480f4",
+          "seq": 2,
+          "type": "progress",
+          "message": "Проверяю остаток интернет-пакета…"
+        },
+        {
+          "turn_id": "99e8c0e1-f5b1-4374-a0d7-370a6e0480f4",
+          "seq": 3,
+          "type": "result",
+          "decision": "self",
+          "cards": [
+            {
+              "type": "package",
+              "title": "Остаток интернет-пакета",
+              "remaining_internet_bytes": 2500000000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "zero",
+      "fixture": "demo-package-zero",
+      "request": {
+        "text": "Остаток пакета"
+      },
+      "http_status": 200,
+      "response": [
+        {
+          "turn_id": "3226a179-decf-4078-987b-adee35690e80",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "3226a179-decf-4078-987b-adee35690e80",
+          "seq": 2,
+          "type": "progress",
+          "message": "Проверяю остаток интернет-пакета…"
+        },
+        {
+          "turn_id": "3226a179-decf-4078-987b-adee35690e80",
+          "seq": 3,
+          "type": "result",
+          "decision": "self",
+          "cards": [
+            {
+              "type": "package",
+              "title": "Остаток интернет-пакета",
+              "remaining_internet_bytes": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "unavailable",
+      "fixture": "demo-missing",
+      "request": {
+        "text": "Остаток пакета"
+      },
+      "http_status": 200,
+      "response": [
+        {
+          "turn_id": "ea739426-b950-4ce6-8215-a181c9cb394a",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "ea739426-b950-4ce6-8215-a181c9cb394a",
+          "seq": 2,
+          "type": "progress",
+          "message": "Проверяю остаток интернет-пакета…"
+        },
+        {
+          "turn_id": "ea739426-b950-4ce6-8215-a181c9cb394a",
+          "seq": 3,
+          "type": "result",
+          "decision": "self",
+          "cards": [
+            {
+              "type": "package",
+              "title": "Остаток интернет-пакета",
+              "remaining_internet_bytes": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "clarification",
+      "fixture": "demo-package-positive",
+      "request": {
+        "text": "Сколько осталось?"
+      },
+      "http_status": 200,
+      "response": [
+        {
+          "turn_id": "a0ab6668-bb88-4457-91eb-41a5f105763d",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "a0ab6668-bb88-4457-91eb-41a5f105763d",
+          "seq": 2,
+          "type": "result",
+          "decision": "clarify",
+          "cards": [],
+          "message": "Деньги или гигабайты?"
+        }
+      ]
+    },
+    {
+      "case": "gigabytes",
+      "fixture": "demo-package-positive",
+      "request": {
+        "text": "Гигабайты"
+      },
+      "http_status": 200,
+      "response": [
+        {
+          "turn_id": "2580e300-c59f-4255-b38f-4421ccaabe74",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "2580e300-c59f-4255-b38f-4421ccaabe74",
+          "seq": 2,
+          "type": "progress",
+          "message": "Проверяю остаток интернет-пакета…"
+        },
+        {
+          "turn_id": "2580e300-c59f-4255-b38f-4421ccaabe74",
+          "seq": 3,
+          "type": "result",
+          "decision": "self",
+          "cards": [
+            {
+              "type": "package",
+              "title": "Остаток интернет-пакета",
+              "remaining_internet_bytes": 2500000000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "account_overview",
+      "fixture": "demo-package-positive",
+      "request": {
+        "text": "Баланс и остаток пакета"
+      },
+      "http_status": 200,
+      "response": [
+        {
+          "turn_id": "a6f08965-bf01-4795-8ac3-87eedfaaa996",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "a6f08965-bf01-4795-8ac3-87eedfaaa996",
+          "seq": 2,
+          "type": "progress",
+          "message": "Проверяю данные счёта…"
+        },
+        {
+          "turn_id": "a6f08965-bf01-4795-8ac3-87eedfaaa996",
+          "seq": 3,
+          "type": "result",
+          "decision": "self",
+          "cards": [
+            {
+              "type": "balance",
+              "title": "Баланс",
+              "amount_kopecks": null,
+              "currency": "RUB"
+            },
+            {
+              "type": "package",
+              "title": "Остаток интернет-пакета",
+              "remaining_internet_bytes": 2500000000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "mixed_prompt",
+      "fixture": "demo-package-positive",
+      "request": {
+        "text": "Не работает интернет и остаток пакета"
+      },
+      "http_status": 200,
+      "response": [
+        {
+          "turn_id": "66b7360c-1bd5-4ad8-b70e-352acb24a359",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "66b7360c-1bd5-4ad8-b70e-352acb24a359",
+          "seq": 2,
+          "type": "result",
+          "decision": "clarify",
+          "cards": [],
+          "message": "Какой вопрос разобрать первым? Ответьте номером.\n1. Проверить остаток пакета\n2. Проверить, почему пропал интернет"
+        }
+      ]
+    },
+    {
+      "case": "mixed_package",
+      "fixture": "demo-package-positive",
+      "request": {
+        "text": "1"
+      },
+      "http_status": 200,
+      "response": [
+        {
+          "turn_id": "8575922b-3323-47b1-8ea9-217d8d480ac5",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "8575922b-3323-47b1-8ea9-217d8d480ac5",
+          "seq": 2,
+          "type": "progress",
+          "message": "Проверяю остаток интернет-пакета…"
+        },
+        {
+          "turn_id": "8575922b-3323-47b1-8ea9-217d8d480ac5",
+          "seq": 3,
+          "type": "result",
+          "decision": "self",
+          "cards": [
+            {
+              "type": "package",
+              "title": "Остаток интернет-пакета",
+              "remaining_internet_bytes": 2500000000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "read_error",
+      "fixture": "demo-package-positive",
+      "request": {
+        "text": "Остаток пакета"
+      },
+      "http_status": 200,
+      "response": [
+        {
+          "turn_id": "c30e354d-e116-4d1a-bf3c-8e4a1b90ef98",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "c30e354d-e116-4d1a-bf3c-8e4a1b90ef98",
+          "seq": 2,
+          "type": "progress",
+          "message": "Проверяю остаток интернет-пакета…"
+        },
+        {
+          "turn_id": "c30e354d-e116-4d1a-bf3c-8e4a1b90ef98",
+          "seq": 3,
+          "type": "error",
+          "code": "billing_unavailable",
+          "message": "Не удалось получить данные счёта. Попробуйте позже."
+        }
+      ]
+    },
+    {
+      "case": "invalid_session",
+      "fixture": "invalid",
+      "request": {
+        "text": "Остаток пакета"
+      },
+      "http_status": 401,
+      "response": {
+        "error": {
+          "code": "invalid_session",
+          "message": "Сессия недействительна. Откройте чат заново."
+        }
+      }
+    }
+  ],
+  "audit": [
+    "mode=simulator event=clarification_updated turn_id=99e8c0e1-f5b1-4374-a0d7-370a6e0480f4 pending=none mixed_count=0",
+    "mode=simulator event=routing_finished turn_id=99e8c0e1-f5b1-4374-a0d7-370a6e0480f4 duration_ms=1.622 routing=mock",
+    "mode=simulator event=package_read turn_id=99e8c0e1-f5b1-4374-a0d7-370a6e0480f4 subscriber=package-positive available=True routing=mock",
+    "mode=simulator event=clarification_updated turn_id=3226a179-decf-4078-987b-adee35690e80 pending=none mixed_count=0",
+    "mode=simulator event=routing_finished turn_id=3226a179-decf-4078-987b-adee35690e80 duration_ms=0.769 routing=mock",
+    "mode=simulator event=package_read turn_id=3226a179-decf-4078-987b-adee35690e80 subscriber=package-zero available=True routing=mock",
+    "mode=simulator event=clarification_updated turn_id=ea739426-b950-4ce6-8215-a181c9cb394a pending=none mixed_count=0",
+    "mode=simulator event=routing_finished turn_id=ea739426-b950-4ce6-8215-a181c9cb394a duration_ms=0.720 routing=mock",
+    "mode=simulator event=package_read turn_id=ea739426-b950-4ce6-8215-a181c9cb394a subscriber=missing available=False routing=mock",
+    "mode=simulator event=clarification_updated turn_id=a0ab6668-bb88-4457-91eb-41a5f105763d pending=balance_or_data mixed_count=0",
+    "mode=simulator event=routing_finished turn_id=a0ab6668-bb88-4457-91eb-41a5f105763d duration_ms=1.121 routing=mock",
+    "mode=simulator event=clarification_updated turn_id=2580e300-c59f-4255-b38f-4421ccaabe74 pending=none mixed_count=0",
+    "mode=simulator event=routing_finished turn_id=2580e300-c59f-4255-b38f-4421ccaabe74 duration_ms=1.280 routing=clarification",
+    "mode=simulator event=package_read turn_id=2580e300-c59f-4255-b38f-4421ccaabe74 subscriber=package-positive available=True routing=clarification",
+    "mode=simulator event=clarification_updated turn_id=a6f08965-bf01-4795-8ac3-87eedfaaa996 pending=none mixed_count=0",
+    "mode=simulator event=routing_finished turn_id=a6f08965-bf01-4795-8ac3-87eedfaaa996 duration_ms=0.844 routing=mock",
+    "mode=simulator event=account_overview_read turn_id=a6f08965-bf01-4795-8ac3-87eedfaaa996 subscriber=package-positive routing=mock",
+    "mode=simulator event=clarification_updated turn_id=66b7360c-1bd5-4ad8-b70e-352acb24a359 pending=none mixed_count=2",
+    "mode=simulator event=routing_finished turn_id=66b7360c-1bd5-4ad8-b70e-352acb24a359 duration_ms=0.670 routing=mock",
+    "mode=simulator event=clarification_updated turn_id=8575922b-3323-47b1-8ea9-217d8d480ac5 pending=none mixed_count=0",
+    "mode=simulator event=routing_finished turn_id=8575922b-3323-47b1-8ea9-217d8d480ac5 duration_ms=1.153 routing=clarification",
+    "mode=simulator event=package_read turn_id=8575922b-3323-47b1-8ea9-217d8d480ac5 subscriber=package-positive available=True routing=clarification",
+    "mode=simulator event=clarification_updated turn_id=c30e354d-e116-4d1a-bf3c-8e4a1b90ef98 pending=none mixed_count=0",
+    "mode=simulator event=routing_finished turn_id=c30e354d-e116-4d1a-bf3c-8e4a1b90ef98 duration_ms=0.893 routing=mock",
+    "mode=simulator event=package_read_failed turn_id=c30e354d-e116-4d1a-bf3c-8e4a1b90ef98"
+  ]
+}
