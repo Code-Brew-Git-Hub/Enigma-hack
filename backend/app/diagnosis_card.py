@@ -12,7 +12,7 @@ _DIAGNOSIS_COPY: dict[int, tuple[str, DiagnosisNextStep, str]] = {
     2: (
         "Действует период охлаждения SIM",
         "open_sim_verification",
-        "Чтобы продолжить, пройдите проверку SIM-карты.",
+        "Чтобы снять ограничение, откройте ссылку для проверки SIM-карты из сообщения оператора.",
     ),
     3: (
         "Абонплата не списалась",
@@ -22,7 +22,7 @@ _DIAGNOSIS_COPY: dict[int, tuple[str, DiagnosisNextStep, str]] = {
     4: (
         "Пакет интернета исчерпан",
         "offer_tariff_reset_or_extra_data",
-        "Можно проверить доступность досрочной перезагрузки тарифа или пакета 3 ГБ за 230 ₽.",
+        "Можно проверить доступность досрочной перезагрузки тарифа или дополнительного пакета.",
     ),
     5: (
         "Баланс отрицательный",
@@ -67,7 +67,8 @@ def _format_money(amount_kopecks: int) -> str:
     return f"{sign}{rubles},{kopecks:02d} ₽"
 
 
-def build_diagnosis_card(result: DiagnosisResult) -> DiagnosisCard:
+def build_diagnosis_card(result: DiagnosisResult, *, catalog_checked: bool = False,
+                         has_offers: bool = False) -> DiagnosisCard:
     reason = result.reason
     missing_fact_text = _MISSING_FACT_TEXT.get(result.missing_fact) if result.missing_fact else None
     if reason is None:
@@ -105,9 +106,20 @@ def build_diagnosis_card(result: DiagnosisResult) -> DiagnosisCard:
             speed_note = f"Скорость снижена до следующего списания {next_billing_date:%d.%m.%Y}."
         instruction = f"{speed_note} {instruction}"
 
+    if catalog_checked and reason in (4, 6, 7) and result.next_step == expected_step:
+        availability = ("Доступные предложения показаны ниже." if has_offers
+                        else "В каталоге нет подтверждённых предложений для вашего номера.")
+        if reason == 4:
+            instruction = f"{speed_note} {availability}"
+        elif reason == 7:
+            instruction = f"При этой услуге работают только Госуслуги и ВКонтакте. {availability}"
+        else:
+            instruction = availability
+
     return DiagnosisCard(
         title=title,
         reason=reason,
         top_up_kopecks=top_up_kopecks,
         next_step_text=instruction,
+        next_step_url="https://whitelist.motivtelecom.ru/" if result.next_step == "show_allowed_services" else None,
     )

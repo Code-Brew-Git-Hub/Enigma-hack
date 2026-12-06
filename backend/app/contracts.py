@@ -44,6 +44,7 @@ class DiagnosisCard(BaseModel):
     top_up_kopecks: NonNegativeInt | None
     currency: Literal["RUB"] = "RUB"
     next_step_text: str | None = None
+    next_step_url: Literal["https://whitelist.motivtelecom.ru/"] | None = None
 
 
 class PackageCard(BaseModel):

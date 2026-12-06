@@ -250,6 +250,7 @@ def test_route_catalog_covers_all_case_intents():
         ("Подберите мне другой тариф", "change_tariff", "change", {}, "handoff", "offer_handoff"),
         ("Отключите Кино", "disable_service", "deactivate", {"service_text": "Кино"}, "self", "offer_service_change"),
         ("Роуминг в Грузии", "roaming", "lookup", {"country_text": "Грузии"}, "self", "search_kb"),
+        ("Как настроить APN?", "device_settings", "guide", {}, "self", "search_kb"),
         (
             "Как включить режим модема на Samsung?", "device_settings", "guide",
             {"device_text": "Samsung"}, "self", "search_kb",
@@ -292,7 +293,6 @@ def test_case_intents_return_the_expected_server_plan(text, intent, goal, slots,
         ("Хочу отключить подписку", "disable_service", "deactivate", {}, "Какую услугу"),
         ("Нужен дополнительный пакет", "enable_service", "activate", {}, "Какую услугу или пакет"),
         ("Что по роумингу за границей?", "roaming", "lookup", {}, "О какой стране"),
-        ("Как настроить APN?", "device_settings", "guide", {}, "На каком устройстве"),
         ("Мои остатки по пакету", "package_status", "clarify", {}, "Что проверить в пакете"),
     ],
 )

@@ -8,7 +8,7 @@
 его вместе с API. Режим строго simulator/mock; выбор мобильной оболочки
 и приёмка на устройстве ещё открыты.
 
-## КТ-02 · WebView и API через Docker Compose
+## Запуск прототипа через Docker Compose
 
 Из корня чистого клона запустите `docker compose up --build` и откройте
 учебный WebView. FastAPI отдаёт сборку и `/api/chat` с одного адреса.
@@ -27,6 +27,10 @@ Compose использует имитатор биллинга и заглушк
 `billing_snapshot_read` и `diagnosis_calculated` с тем же `turn_id`,
 что и в потоке NDJSON. Для остановки используйте `docker compose down`.
 Если порт 8000 занят, задайте `ENIGMA_PORT` и замените порт в ссылках.
+
+В режиме учебного стенда чат умеет искать условия роуминга и настройки APN
+в справочнике Мотива. При диагностике доступны предложения из каталога
+текущего профиля. [Сценарии проверки стенда](docs/demo.md#что-проверять-при-интеграции)
 
 ## GigaChat
 
@@ -103,7 +107,7 @@ python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 сценарии не вызываются.
 
 После установки backend с набором `[test]` запустите
-`python -m pytest backend/tests` из корня. Тесты WebView запускаются
+`python -m pytest backend/tests eval` из корня. Тесты WebView запускаются
 командой `npm --prefix web test`.
 
 ### Чтение живого стенда

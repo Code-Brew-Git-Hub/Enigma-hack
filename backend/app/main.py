@@ -41,7 +41,7 @@ from .dialogue_state import DialogueStateStore, session_fingerprint
 from .model_client import ModelConnection, model_connection
 from .rules.internet import diagnose_internet
 from .session import DemoSession, resolve_demo_session
-from . import operations
+from . import knowledge_base, operations
 from .dialogue.handoff import build_handoff_payload
 from .dialogue.privacy import PHONE_NUMBER, redact_sensitive_values
 from .dialogue.charges import build_charge_reply, resolve_charge_period
@@ -66,6 +66,12 @@ app = FastAPI(title="EnigmaHack — сервер поддержки", lifespan=l
 app.state.dialogue_states = DialogueStateStore()
 app.state.charge_execution = ChargeExecution()
 audit = logging.getLogger("uvicorn.error").getChild("enigma.billing")
+
+DIAGNOSIS_OFFERS = {
+    "offer_tariff_reset_or_extra_data": ((1249, "activate"), (1740, "activate")),
+    "offer_enable_mobile_internet": ((1244, "activate"),),
+    "offer_disable_accessible_internet": ((2027, "deactivate"),),
+}
 
 
 def account_card(step: NextStep, snapshot: BillingSnapshot, profile: dict | None):
@@ -95,6 +101,7 @@ async def stream_chat(
     text: str | None, session: DemoSession | stand.StandSession, *, turn_id=None,
     dialogue_states: DialogueStateStore | None = None, session_key: str | None = None,
     charge_selection=None, charge_execution: ChargeExecution | None = None,
+    stand_connection: httpx.AsyncClient | None = None,
 ) -> AsyncIterator[str]:
     turn_id = turn_id or uuid4()
     mode = "stand" if isinstance(session, stand.StandSession) else "simulator"
@@ -201,10 +208,24 @@ async def stream_chat(
         return
     execution.clear(session_key, session.subscriber, execution_turn)
 
-    if route.next_step == "search_kb" and route.requests[0].intent == "roaming":
-        country = route.requests[0].slots.country_text
-        message = f"Понял: вопрос о роуминге, страна — «{country}». Сейчас не могу проверить условия Мотива для этой страны."
-        yield ResultEvent(turn_id=turn_id, seq=2, decision="handoff", message=message).model_dump_json() + "\n"
+    if route.next_step == "search_kb":
+        request = route.requests[0]
+        if not isinstance(session, stand.StandSession):
+            country = request.slots.country_text
+            topic = f"условия роуминга для страны «{country}»" if country else "инструкцию по настройке"
+            message = f"Справочник Мотива недоступен в этом режиме. Не могу проверить {topic}."
+            yield ResultEvent(turn_id=turn_id, seq=2, decision="self", message=message).model_dump_json() + "\n"
+            return
+        yield ProgressEvent(turn_id=turn_id, seq=2, message="Ищу в справочнике Мотива…").model_dump_json() + "\n"
+        started = perf_counter()
+        if stand_connection is None:
+            async with stand.client() as connection:
+                message, outcome, sources = await knowledge_base.reply(request, text, session, connection)
+        else:
+            message, outcome, sources = await knowledge_base.reply(request, text, session, stand_connection)
+        audit.info("mode=stand event=kb_search turn_id=%s intent=%s outcome=%s sources=%s duration_ms=%.3f",
+                   turn_id, request.intent, outcome, sources, (perf_counter() - started) * 1000)
+        yield ResultEvent(turn_id=turn_id, seq=3, decision="self", message=message).model_dump_json() + "\n"
         return
 
     if route.decision == "self" and route.next_step == "offer_service_change" and mode == "stand":
@@ -318,12 +339,20 @@ async def stream_chat(
             diagnosis.reason,
             diagnosis.missing_fact,
         )
+        choices = DIAGNOSIS_OFFERS.get(diagnosis.next_step, ())
+        catalog_checked = isinstance(session, stand.StandSession) and bool(choices)
+        offers = []
+        if catalog_checked:
+            for service_id, action in choices:
+                offer = operations.offer(session, session_key, service_id, action)
+                if offer is not None:
+                    offers.append(offer)
         result = DiagnosisEvent(
             mode=mode,
             turn_id=turn_id,
             seq=3,
             decision="self" if diagnosis.reason is not None else "handoff",
-            cards=[build_diagnosis_card(diagnosis)],
+            cards=[build_diagnosis_card(diagnosis, catalog_checked=catalog_checked, has_offers=bool(offers)), *offers],
             diagnosis=diagnosis,
         )
         yield result.model_dump_json(exclude={"message"}) + "\n"
@@ -364,11 +393,12 @@ async def chat(
     authorization: Annotated[str | None, Header()] = None,
 ) -> StreamingResponse | JSONResponse:
     mode = os.getenv("BILLING_MODE", "simulator")
+    stand_connection = getattr(http_request.app.state, "stand_connection", None)
     turn_id = uuid4()
     profile_started = perf_counter()
     try:
         if mode == "stand":
-            session = await stand.resolve(authorization, connection=getattr(http_request.app.state, "stand_connection", None))
+            session = await stand.resolve(authorization, connection=stand_connection)
             audit.info("mode=stand event=profile_resolved turn_id=%s duration_ms=%.3f",
                        turn_id, (perf_counter() - profile_started) * 1000)
         elif mode == "simulator":
@@ -402,6 +432,7 @@ async def chat(
             session_key=session_fingerprint(authorization, mode) + (":" + str(request.conversation_id) if request.conversation_id else ""),
             charge_selection=request.charge_selection,
             charge_execution=http_request.app.state.charge_execution,
+            stand_connection=stand_connection,
         ),
         media_type="application/x-ndjson",
         headers={"Cache-Control": "no-store"},

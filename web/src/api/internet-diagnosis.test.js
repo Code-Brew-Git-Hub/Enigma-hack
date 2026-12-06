@@ -2,6 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { diagnosisCardMessage } from './internet-diagnosis.js';
 
+test('links the allowlist diagnosis to the official Motiv page', () => {
+  const next_step_url = 'https://whitelist.motivtelecom.ru/';
+  assert.equal(diagnosisCardMessage({ reason: 1, next_step_url }, false).next_step_url, next_step_url);
+  assert.equal(diagnosisCardMessage({ reason: 2, next_step_url }, false).next_step_url, undefined);
+  assert.equal(diagnosisCardMessage({ reason: 1, next_step_url: 'https://example.com' }, false).next_step_url, undefined);
+});
+
 const complete = {
   type: 'diagnosis',
   title: 'Абонплата не списалась',

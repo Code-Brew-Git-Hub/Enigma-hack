@@ -13,11 +13,11 @@ from app.diagnosis_card import build_diagnosis_card
             1, "show_allowed_services", None, "Действует ограничение по списку доступных сервисов",
             ("разрешённого списка", "Срок снятия ограничения неизвестен"),
         ),
-        (2, "open_sim_verification", None, "Действует период охлаждения SIM", ("пройдите проверку SIM-карты",)),
+        (2, "open_sim_verification", None, "Действует период охлаждения SIM", ("проверки SIM-карты", "сообщения оператора")),
         (3, "top_up_then_toggle_airplane_mode", 5001, "Абонплата не списалась", ("50,01 ₽", "авиарежим")),
         (
             4, "offer_tariff_reset_or_extra_data", None, "Пакет интернета исчерпан",
-            ("Скорость снижена до следующего списания", "перезагрузки тарифа", "3 ГБ за 230 ₽"),
+            ("Скорость снижена до следующего списания", "перезагрузки тарифа", "дополнительного пакета"),
         ),
         (5, "top_up_balance", 4750, "Баланс отрицательный", ("47,50 ₽",)),
         (
@@ -47,6 +47,10 @@ def test_diagnosis_card_covers_each_reason(reason, next_step, amount, title, ste
     assert card.top_up_kopecks == amount
     assert card.next_step_text is not None
     assert all(fragment in card.next_step_text for fragment in step_fragments)
+    if reason == 1:
+        assert card.next_step_url == "https://whitelist.motivtelecom.ru/"
+    else:
+        assert card.next_step_url is None
 
 
 def test_missing_status_hides_the_diagnosis_and_amount():

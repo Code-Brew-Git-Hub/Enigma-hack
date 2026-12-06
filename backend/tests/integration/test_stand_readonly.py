@@ -1,5 +1,6 @@
 import json
 import asyncio
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -56,6 +57,64 @@ def test_stand_chat_is_readonly_isolated_and_correlated(monkeypatch, caplog):
         assert token not in caplog.text
     assert len(calls) == 2
     assert "synthetic-owner" not in caplog.text
+
+
+@pytest.mark.parametrize(("remaining", "active", "expected_reason", "expected_offers"), [
+    (0, (1244,), 4, [("Перезагрузка тарифа", "activate", 31300), ("3 ГБ", "activate", 18700)]),
+    (1, (), 6, [("Мобильный интернет", "activate", 0)]),
+    (1, (1244, 2027), 7, [("Доступный интернет", "deactivate", 0)]),
+    (1, (1244,), 8, []),
+])
+def test_diagnosis_shows_only_applicable_catalog_offers(monkeypatch, tmp_path, remaining, active,
+                                                       expected_reason, expected_offers):
+    source = profile(status=0)
+    source["billing"]["resourcePack"][0]["volume"] = remaining
+    source["billing"]["services"]["service"] = [
+        {"id": service_id, "is_blocked": False} for service_id in active
+    ]
+    source["available_services"] = [
+        {"id": service_id, "name": name, "price_rub": price, "period": "разово",
+         "conditions": "Условия из каталога", "is_active": service_id in active,
+         "can_activate": True, "can_deactivate": can_deactivate}
+        for service_id, name, price, can_deactivate in (
+            (1249, "Перезагрузка тарифа", 313, False),
+            (1740, "3 ГБ", 187, False),
+            (1244, "Мобильный интернет", 0, False),
+            (2027, "Доступный интернет", 0, True),
+        )
+    ]
+    calls = []
+
+    def handle(request):
+        calls.append((request.method, request.url.path))
+        assert request.method == "GET" and request.url.path == "/profile"
+        return httpx.Response(200, json=source)
+
+    monkeypatch.setenv("ENIGMA_STATE_DB", str(tmp_path / "offers.sqlite3"))
+    setup_stand(monkeypatch, handle)
+    conversation = str(uuid4())
+    with TestClient(main.app) as client:
+        headers = {"Authorization": "Bearer stand-a", "X-Conversation-ID": conversation}
+        response = client.post("/api/chat", json={"text": "Не работает интернет",
+                                                  "conversation_id": conversation}, headers=headers)
+        assert response.status_code == 200
+        events = [json.loads(line) for line in response.text.splitlines()]
+        assert [event["type"] for event in events] == ["accepted", "progress", "result"]
+        diagnosis, *offers = events[-1]["cards"]
+        assert diagnosis["reason"] == expected_reason
+        assert [(card["name"], card["action"], card["price_kopecks"]) for card in offers] == expected_offers
+        for card in offers:
+            offer_status = client.get(f"/api/offers/{card['offer_id']}", headers=headers)
+            assert offer_status.status_code == 200
+            assert offer_status.json()["status"] == "offered"
+        if expected_reason != 8:
+            source["available_services"] = []
+            response = client.post("/api/chat", json={"text": "Не работает интернет",
+                                                      "conversation_id": conversation}, headers=headers)
+            result = json.loads(response.text.splitlines()[-1])
+            assert len(result["cards"]) == 1
+            assert "нет подтверждённых предложений" in result["cards"][0]["next_step_text"]
+    assert calls == [("GET", "/profile")] * (1 + len(expected_offers) + (expected_reason != 8))
 
 
 @pytest.mark.parametrize("status,expected", [(401, 401), (403, 401), (302, 503), (500, 503)])

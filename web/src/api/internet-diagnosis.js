@@ -12,6 +12,9 @@ export function diagnosisCardMessage(card, preview) {
   };
 
   if (hasAmount) message.minimum_top_up_kopecks = card.top_up_kopecks;
+  if (card.reason === 1 && card.next_step_url === 'https://whitelist.motivtelecom.ru/') {
+    message.next_step_url = card.next_step_url;
+  }
   if (preview && hasAmount && card.reason === 3) {
     message.actions = [{ kind: 'demo_top_up', label: 'Пополнить счёт' }];
   }

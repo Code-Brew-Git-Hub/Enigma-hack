@@ -101,6 +101,13 @@ function MessageContent({ message }) {
           </div>
         )}
         {message.next_step && <p className="next-step">{message.next_step}</p>}
+        {message.next_step_url && (
+          <div className="quick-actions">
+            <a className="quick" href={message.next_step_url} target="_blank" rel="noopener noreferrer">
+              Открыть список разрешённых сервисов
+            </a>
+          </div>
+        )}
       </article>
     );
   }
