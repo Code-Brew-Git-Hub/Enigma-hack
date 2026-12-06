@@ -65,6 +65,30 @@ def test_clarification_does_not_build_a_handoff():
         build_handoff_payload(route)
 
 
+def test_non_refund_handoff_names_the_topic_and_uses_no_unverified_checks():
+    request = ParsedRequest(intent="change_tariff", goal="change", slots=RequestSlots())
+    route = DialogueRoute("handoff", "offer_handoff", (request,))
+
+    payload = build_handoff_payload(route, redacted_question="Хочу сменить тариф. Код из СМС: 123456")
+
+    assert payload == {
+        "summary": "Тема обращения — смена тарифа.",
+        "question": "Хочу сменить тариф. [скрыто]",
+        "checked": [],
+        "intent": "change_tariff",
+    }
+    with pytest.raises(ValueError, match="Only a refund"):
+        build_handoff_payload(route, detalization_result="matched")
+
+
+def test_handoff_cannot_be_built_for_a_reading_intent():
+    request = ParsedRequest(intent="check_balance", goal="read", slots=RequestSlots())
+    route = DialogueRoute("handoff", "offer_handoff", (request,))
+
+    with pytest.raises(ValueError, match="not an operator handoff"):
+        build_handoff_payload(route)
+
+
 def test_refund_uses_only_the_matched_charge_facts(refund_route):
     day = date(2026, 12, 4)
     operation = ChargeOperation(

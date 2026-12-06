@@ -43,7 +43,6 @@ from .rules.internet import diagnose_internet
 from .session import DemoSession, resolve_demo_session
 from . import operations
 from .dialogue.handoff import build_handoff_payload
-from .dialogue.privacy import PHONE_NUMBER, redact_sensitive_values
 from .dialogue.charges import build_charge_reply, resolve_charge_period
 
 @asynccontextmanager
@@ -172,7 +171,7 @@ async def stream_chat(
             yield event
         return
     if route.decision == "handoff" and mode == "stand":
-        question = PHONE_NUMBER.sub("[скрыто]", redact_sensitive_values(text))
+        verified = None
         if refund_handoff:
             verified = execution.verified_charge(session_key, session.subscriber)
             if verified:
@@ -186,10 +185,7 @@ async def stream_chat(
                 period = resolve_charge_period(
                     slots.date_text or verified.occurred_on.isoformat(), today=stand.today())
                 verified = build_charge_reply(period, (verified,), amount_text=slots.amount_text or None).operation
-            payload = build_handoff_payload(route, redacted_question=question, verified_charge=verified)
-        else:
-            payload = {"summary": "Нужна помощь оператора.", "question": question, "checked": [],
-                       "intent": route.requests[0].intent if route.requests else "unknown"}
+        payload = build_handoff_payload(route, redacted_question=text, verified_charge=verified)
         offer_id = operations.store().create(session_key, "handoff_offer", payload)
         yield ResultEvent(turn_id=turn_id, seq=2, decision="handoff",
                           cards=[HandoffOfferCard(offer_id=offer_id, summary=payload["summary"], checked=payload["checked"])],

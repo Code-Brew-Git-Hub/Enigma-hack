@@ -207,7 +207,9 @@ def public_state(row):
 async def deliver(session, payload, *, offer_id):
     # Idempotency follows the subscriber, surviving token refresh and conversation reset.
     owner = "stand:" + session.subscriber
-    key = hashlib.sha256((owner + json.dumps(payload, sort_keys=True, ensure_ascii=False)).encode()).hexdigest()
+    # Preserve journal keys created before topic-specific handoff summaries.
+    identity = payload if payload["intent"] == "dispute_charge" else {**payload, "summary": "Нужна помощь оператора."}
+    key = hashlib.sha256((owner + json.dumps(identity, sort_keys=True, ensure_ascii=False)).encode()).hexdigest()
     journal = store()
     journal.create(owner, "handoff", {}, key=key)
     if journal.transition(key, owner, "offered", "unknown"):

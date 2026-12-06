@@ -1,6 +1,7 @@
 from typing import Literal, TypedDict
 
 from .charges import ChargeOperation, describe_charge
+from .intents import ROUTES
 from .privacy import PHONE_NUMBER, redact_sensitive_values
 from .routing import DialogueRoute
 
@@ -31,7 +32,7 @@ def build_handoff_payload(
     detalization_result: DetalizationResult | None = None,
     verified_charge: ChargeOperation | None = None,
 ) -> HandoffPayload:
-    """Prepare a refund handoff from the route and the server's recorded checks.
+    """Prepare an operator handoff from the route and the server's recorded checks.
 
     Use a question with personal details removed, or omit it if unavailable.
     Pass a detail result only after the server attempted that check. Use a
@@ -41,8 +42,12 @@ def build_handoff_payload(
         raise ValueError("An operator handoff requires a single selected request")
 
     [request] = route.requests
-    if (request.intent, request.goal) != ("dispute_charge", "refund"):
-        raise ValueError("This payload builder supports refund requests")
+    spec = ROUTES.get((request.intent, request.goal))
+    if spec is None or spec.decision != "handoff" or spec.next_step != "offer_handoff":
+        raise ValueError("The selected request is not an operator handoff")
+    refund = (request.intent, request.goal) == ("dispute_charge", "refund")
+    if not refund and (detalization_result is not None or verified_charge is not None):
+        raise ValueError("Only a refund handoff can include detail checks")
 
     if verified_charge is not None:
         if detalization_result not in (None, "matched"):
@@ -55,8 +60,9 @@ def build_handoff_payload(
 
     question = redact_sensitive_values(redacted_question or "")
     question = PHONE_NUMBER.sub("[скрыто]", question).strip()[:_QUESTION_LIMIT]
+    topic = spec.choice_label[0].lower() + spec.choice_label[1:]
     return {
-        "summary": "Абонент просит вернуть списание.",
+        "summary": "Абонент просит вернуть списание." if refund else f"Тема обращения — {topic}.",
         "question": question or None,
         "checked": checked,
         "intent": request.intent,

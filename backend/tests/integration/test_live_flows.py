@@ -275,6 +275,7 @@ def test_handoff_requires_click_and_replays_across_reset(live):
     conversation = uuid4()
     card = chat(client, "Передать оператору", conversation)["cards"][0]
     assert card["type"] == "handoff_offer"
+    assert card["summary"] == "Тема обращения — обсудить вопрос с оператором."
     assert not [r for r in calls if r.method == "POST"]
     def send(conv, key):
         response = client.post(f"/api/handoffs/{key}/confirm", json={}, headers=headers(conv))
@@ -285,7 +286,37 @@ def test_handoff_requires_click_and_replays_across_reset(live):
     other = uuid4()
     new_card = chat(client, "Передать оператору", other)["cards"][0]
     assert send(other, new_card["offer_id"]) == receipt
-    assert len([r for r in calls if r.url.path == "/handoff"]) == 1
+    [request] = [r for r in calls if r.url.path == "/handoff"]
+    assert json.loads(request.content) == {
+        "summary": card["summary"],
+        "question": "Передать оператору",
+        "checked": [],
+        "intent": "unknown",
+    }
+
+
+def test_updated_summary_reuses_existing_unknown_receipt(monkeypatch, tmp_path):
+    monkeypatch.setenv("ENIGMA_STATE_DB", str(tmp_path / "operations.sqlite3"))
+    session = stand.StandSession("synthetic-owner", BillingSnapshot())
+    legacy = {"summary": "Нужна помощь оператора.", "question": "Хочу сменить тариф.",
+              "checked": [], "intent": "change_tariff"}
+    calls = []
+
+    async def timeout(session, path, payload):
+        calls.append(path)
+        raise httpx.ReadTimeout("Synthetic timeout")
+
+    monkeypatch.setattr(operations, "post", timeout)
+
+    async def deliver_twice():
+        old = await operations.deliver(session, legacy, offer_id="old")
+        new = await operations.deliver(
+            session, {**legacy, "summary": "Тема обращения — смена тарифа."}, offer_id="new",
+        )
+        return old.status, new.status
+
+    assert asyncio.run(deliver_twice()) == ("unknown", "unknown")
+    assert calls == ["/handoff"]
 
 
 @pytest.mark.parametrize("outcome", ["bad_schema", "blank_receipt"])
