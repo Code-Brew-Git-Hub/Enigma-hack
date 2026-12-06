@@ -1,0 +1,968 @@
+{
+  "version": "1.0",
+  "status": "development_not_holdout",
+  "source": "Синтетическая авторская выборка по кейсу Мотива; не независимая оценка.",
+  "assumptions": [
+    "expected_route — предварительный маршрут route_text, не факт выполнения сервером.",
+    "self для услуги разрешает только предложение; действие требует отдельной кнопки и SMS.",
+    "Сессия своя, действительна; требуемые поля профиля доступны.",
+    "Названия услуг в репликах не гарантируют наличие в каталоге."
+  ],
+  "single_intent": [
+    {
+      "expected_intent": "internet_not_working",
+      "cases": [
+        {
+          "id": "PAR-01-01",
+          "text": "Значок 4G есть, а страницы совсем не открываются.",
+          "expected_goals": [
+            "diagnose"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-01-02",
+          "text": "По домашнему вайфаю всё летает, через симку ни байта.",
+          "expected_goals": [
+            "diagnose"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-01-03",
+          "text": "инет отвалился с утра чо делать",
+          "expected_goals": [
+            "diagnose"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-01-04",
+          "text": "Мессенджер ждёт сеть, браузер тоже молчит, мобильные данные включены.",
+          "expected_goals": [
+            "diagnose"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-01-05",
+          "text": "Доехала до работы — сотовый интернет исчез, звонить могу.",
+          "expected_goals": [
+            "diagnose"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-01-06",
+          "text": "Не могу выйти в сеть через Мотив, хотя сигнал полный.",
+          "expected_goals": [
+            "diagnose"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-01-07",
+          "text": "Здраствуйте!! даные включены а ниче не грузит 😡",
+          "expected_goals": [
+            "diagnose"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-01-08",
+          "text": "После отключения Wi-Fi телефон вообще перестаёт открывать сайты.",
+          "expected_goals": [
+            "diagnose"
+          ],
+          "expected_route": "self"
+        }
+      ]
+    },
+    {
+      "expected_intent": "check_tariff",
+      "cases": [
+        {
+          "id": "PAR-02-01",
+          "text": "На каком плане я сейчас обслуживаюсь?",
+          "expected_goals": [
+            "read"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-02-02",
+          "text": "За что у меня берут ежемесячную плату по тарифу и сколько она составляет?",
+          "expected_goals": [
+            "read"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-02-03",
+          "text": "Напомни название моего тарифа.",
+          "expected_goals": [
+            "read"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-02-04",
+          "text": "Какой пакет условий связи сейчас закреплён за моей симкой?",
+          "expected_goals": [
+            "read"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-02-05",
+          "text": "тариф мой покажи пж",
+          "expected_goals": [
+            "read"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-02-06",
+          "text": "Я ничего менять не собираюсь, просто покажите действующий тариф.",
+          "expected_goals": [
+            "read"
+          ],
+          "expected_route": "self"
+        }
+      ]
+    },
+    {
+      "expected_intent": "no_connection",
+      "cases": [
+        {
+          "id": "PAR-03-01",
+          "text": "Вместо делений сети надпись «Нет сети», даже звонок не проходит.",
+          "expected_goals": [
+            "diagnose"
+          ],
+          "expected_route": "handoff"
+        },
+        {
+          "id": "PAR-03-02",
+          "text": "Мне никто не может дозвониться, и сам набрать не могу.",
+          "expected_goals": [
+            "diagnose"
+          ],
+          "expected_route": "handoff"
+        },
+        {
+          "id": "PAR-03-03",
+          "text": "Не приходят SMS и исходящие вызовы не идут.",
+          "expected_goals": [
+            "diagnose"
+          ],
+          "expected_route": "handoff"
+        },
+        {
+          "id": "PAR-03-04",
+          "text": "Телефон пишет только экстренные вызовы.",
+          "expected_goals": [
+            "diagnose"
+          ],
+          "expected_route": "handoff"
+        },
+        {
+          "id": "PAR-03-05",
+          "text": "Связи нет совсем: ни звонков, ни сообщений.",
+          "expected_goals": [
+            "diagnose"
+          ],
+          "expected_route": "handoff"
+        },
+        {
+          "id": "PAR-03-06",
+          "text": "Симка перестала регистрироваться в сети.",
+          "expected_goals": [
+            "diagnose"
+          ],
+          "expected_route": "handoff"
+        }
+      ]
+    },
+    {
+      "expected_intent": "dispute_charge",
+      "cases": [
+        {
+          "id": "PAR-04-01",
+          "text": "Куда делись 230 ₽ вчера?",
+          "expected_goals": [
+            "explain"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-04-02",
+          "text": "В расходах за 2026-12-05 вижу 49,90 ₽, что это такое?",
+          "expected_goals": [
+            "explain"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-04-03",
+          "text": "Баланс уменьшился, хочу понять за какую операцию.",
+          "expected_goals": [
+            "explain"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-04-04",
+          "text": "Объясните назначение последнего списания, деньги возвращать пока не прошу.",
+          "expected_goals": [
+            "explain"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-04-05",
+          "text": "Сняли за подписку, хотя я ей не пользуюсь. Покажите подробности.",
+          "expected_goals": [
+            "explain"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-04-06",
+          "text": "пачему денги сняли??",
+          "expected_goals": [
+            "explain"
+          ],
+          "expected_route": "self"
+        }
+      ]
+    },
+    {
+      "expected_intent": "payment_not_credited",
+      "cases": [
+        {
+          "id": "PAR-05-01",
+          "text": "Сегодня положил 500 ₽, а на счёте их нет.",
+          "expected_goals": [
+            "diagnose"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-05-02",
+          "text": "Вчера пополнила на 300 ₽ через банк, баланс прежний.",
+          "expected_goals": [
+            "diagnose"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-05-03",
+          "text": "Платёж 1000 ₽ от 2026-12-05 завис, проверьте зачисление.",
+          "expected_goals": [
+            "diagnose"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-05-04",
+          "text": "Банк пишет успешно: сегодня 250 ₽. В приложении Мотива пополнения нет.",
+          "expected_goals": [
+            "diagnose"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-05-05",
+          "text": "Где мои 700 ₽, которые сегодня внёс на телефон?",
+          "expected_goals": [
+            "diagnose"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-05-06",
+          "text": "Сегодня перевёл на свой счёт 10 ₽, они не появились.",
+          "expected_goals": [
+            "diagnose"
+          ],
+          "expected_route": "self"
+        }
+      ]
+    },
+    {
+      "expected_intent": "number_lock",
+      "cases": [
+        {
+          "id": "PAR-06-01",
+          "text": "Телефон украли, приостановите обслуживание моего номера.",
+          "expected_goals": [
+            "lock"
+          ],
+          "expected_route": "handoff"
+        },
+        {
+          "id": "PAR-06-02",
+          "text": "Хочу временно заблокировать свою симку.",
+          "expected_goals": [
+            "lock"
+          ],
+          "expected_route": "handoff"
+        },
+        {
+          "id": "PAR-06-03",
+          "text": "Потерял SIM, нужно закрыть возможность звонить с неё.",
+          "expected_goals": [
+            "lock"
+          ],
+          "expected_route": "handoff"
+        },
+        {
+          "id": "PAR-06-04",
+          "text": "Поставьте блокировку на мой номер до восстановления.",
+          "expected_goals": [
+            "lock"
+          ],
+          "expected_route": "handoff"
+        },
+        {
+          "id": "PAR-06-05",
+          "text": "Уезжаю надолго, хочу приостановить номер.",
+          "expected_goals": [
+            "lock"
+          ],
+          "expected_route": "handoff"
+        },
+        {
+          "id": "PAR-06-06",
+          "text": "Как заблокировать сим-карту, которая потерялась?",
+          "expected_goals": [
+            "lock"
+          ],
+          "expected_route": "handoff"
+        }
+      ]
+    },
+    {
+      "expected_intent": "slow_internet",
+      "cases": [
+        {
+          "id": "PAR-07-01",
+          "text": "Сайты открываются, но по минуте каждый.",
+          "expected_goals": [
+            "diagnose"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-07-02",
+          "text": "Видео еле тянет на мобильной сети, соединение не пропало.",
+          "expected_goals": [
+            "diagnose"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-07-03",
+          "text": "инет есть но ооооч медленый",
+          "expected_goals": [
+            "diagnose"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-07-04",
+          "text": "Скорость упала, картинки догружаются очень долго.",
+          "expected_goals": [
+            "diagnose"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-07-05",
+          "text": "Через симку всё работает, только сильно тормозит.",
+          "expected_goals": [
+            "diagnose"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-07-06",
+          "text": "Мессенджер отправляет сообщения, а загрузка фото занимает вечность.",
+          "expected_goals": [
+            "diagnose"
+          ],
+          "expected_route": "self"
+        }
+      ]
+    },
+    {
+      "expected_intent": "change_tariff",
+      "cases": [
+        {
+          "id": "PAR-08-01",
+          "text": "Переведите меня на другой тариф.",
+          "expected_goals": [
+            "change"
+          ],
+          "expected_route": "handoff"
+        },
+        {
+          "id": "PAR-08-02",
+          "text": "Хочу сменить свой тариф на более дешёвый.",
+          "expected_goals": [
+            "change"
+          ],
+          "expected_route": "handoff"
+        },
+        {
+          "id": "PAR-08-03",
+          "text": "Можно перейти на план с большим количеством гигабайт?",
+          "expected_goals": [
+            "change"
+          ],
+          "expected_route": "handoff"
+        },
+        {
+          "id": "PAR-08-04",
+          "text": "Текущий тариф не устраивает, нужен другой.",
+          "expected_goals": [
+            "change"
+          ],
+          "expected_route": "handoff"
+        },
+        {
+          "id": "PAR-08-05",
+          "text": "Оформите переход на новый тариф.",
+          "expected_goals": [
+            "change"
+          ],
+          "expected_route": "handoff"
+        },
+        {
+          "id": "PAR-08-06",
+          "text": "Хочу поменять именно тариф, не отдельную услугу.",
+          "expected_goals": [
+            "change"
+          ],
+          "expected_route": "handoff"
+        }
+      ]
+    },
+    {
+      "expected_intent": "disable_service",
+      "cases": [
+        {
+          "id": "PAR-09-01",
+          "text": "Отключите услугу «Доступный интернет».",
+          "expected_goals": [
+            "deactivate"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-09-02",
+          "text": "Больше не нужна подписка «Гудок», уберите её.",
+          "expected_goals": [
+            "deactivate"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-09-03",
+          "text": "Хочу отказаться от услуги «Мобильный интернет».",
+          "expected_goals": [
+            "deactivate"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-09-04",
+          "text": "Прекратите продление услуги «Гудок».",
+          "expected_goals": [
+            "deactivate"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-09-05",
+          "text": "Как убрать подключённый «Доступный интернет»?",
+          "expected_goals": [
+            "deactivate"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-09-06",
+          "text": "Выключите только услугу «Гудок», остальные оставьте.",
+          "expected_goals": [
+            "deactivate"
+          ],
+          "expected_route": "self"
+        }
+      ]
+    },
+    {
+      "expected_intent": "roaming",
+      "cases": [
+        {
+          "id": "PAR-10-01",
+          "text": "Будет ли работать моя симка в Турции?",
+          "expected_goals": [
+            "lookup"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-10-02",
+          "text": "Какие условия роуминга в Казахстане?",
+          "expected_goals": [
+            "lookup"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-10-03",
+          "text": "Еду в Китай, как там оплачивается связь?",
+          "expected_goals": [
+            "lookup"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-10-04",
+          "text": "Что с интернетом Мотива в Армении?",
+          "expected_goals": [
+            "lookup"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-10-05",
+          "text": "Сколько стоят звонки из Грузии в роуминге?",
+          "expected_goals": [
+            "lookup"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-10-06",
+          "text": "В отпуске в Египте смогу пользоваться мобильными данными?",
+          "expected_goals": [
+            "lookup"
+          ],
+          "expected_route": "self"
+        }
+      ]
+    },
+    {
+      "expected_intent": "device_settings",
+      "cases": [
+        {
+          "id": "PAR-11-01",
+          "text": "Как настроить APN на iPhone?",
+          "expected_goals": [
+            "guide"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-11-02",
+          "text": "На Android где указать точку доступа Мотива?",
+          "expected_goals": [
+            "guide"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-11-03",
+          "text": "Как раздать интернет с Samsung на ноутбук?",
+          "expected_goals": [
+            "guide"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-11-04",
+          "text": "Помогите включить режим модема на iPhone.",
+          "expected_goals": [
+            "guide"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-11-05",
+          "text": "Какие настройки мобильной сети внести в Xiaomi?",
+          "expected_goals": [
+            "guide"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-11-06",
+          "text": "Нужна инструкция по точке доступа для Android.",
+          "expected_goals": [
+            "guide"
+          ],
+          "expected_route": "self"
+        }
+      ]
+    },
+    {
+      "expected_intent": "next_charge_date",
+      "cases": [
+        {
+          "id": "PAR-12-01",
+          "text": "Какого числа у меня следующее продление тарифа?",
+          "expected_goals": [
+            "read"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-12-02",
+          "text": "Когда опять снимут ежемесячный платёж?",
+          "expected_goals": [
+            "read"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-12-03",
+          "text": "До какой даты оплачена абонплата?",
+          "expected_goals": [
+            "read"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-12-04",
+          "text": "Покажите дату ближайшего списания по тарифу.",
+          "expected_goals": [
+            "read"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-12-05",
+          "text": "когда след раз за тариф платить",
+          "expected_goals": [
+            "read"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-12-06",
+          "text": "На какой день запланировано следующее снятие абонплаты?",
+          "expected_goals": [
+            "read"
+          ],
+          "expected_route": "self"
+        }
+      ]
+    },
+    {
+      "expected_intent": "package_status",
+      "cases": [
+        {
+          "id": "PAR-13-01",
+          "text": "Сколько ещё мобильного трафика у меня есть?",
+          "expected_goals": [
+            "read"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-13-02",
+          "text": "Гигабайты в пакете закончились или ещё остались?",
+          "expected_goals": [
+            "read"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-13-03",
+          "text": "Покажи остаток интернет-пакета, а не деньги.",
+          "expected_goals": [
+            "read"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-13-04",
+          "text": "Сколько ГБ доступно до обновления тарифа?",
+          "expected_goals": [
+            "read"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-13-05",
+          "text": "трафика скока осталось",
+          "expected_goals": [
+            "read"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-13-06",
+          "text": "Хватит ли ещё моего пакета: какой точный остаток интернета?",
+          "expected_goals": [
+            "read"
+          ],
+          "expected_route": "self"
+        }
+      ]
+    },
+    {
+      "expected_intent": "enable_service",
+      "cases": [
+        {
+          "id": "PAR-14-01",
+          "text": "Хочу подключить пакет «3 ГБ».",
+          "expected_goals": [
+            "activate"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-14-02",
+          "text": "Добавьте услугу «Мобильный интернет».",
+          "expected_goals": [
+            "activate"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-14-03",
+          "text": "Нужен дополнительный пакет «3 ГБ», покажите оформление.",
+          "expected_goals": [
+            "activate"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-14-04",
+          "text": "Подключите мне услугу «Гудок».",
+          "expected_goals": [
+            "activate"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-14-05",
+          "text": "Как включить «Мобильный интернет» на моём номере?",
+          "expected_goals": [
+            "activate"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-14-06",
+          "text": "Хочу оформить «3 ГБ» за 230 ₽.",
+          "expected_goals": [
+            "activate"
+          ],
+          "expected_route": "self"
+        }
+      ]
+    },
+    {
+      "expected_intent": "check_balance",
+      "cases": [
+        {
+          "id": "PAR-15-01",
+          "text": "Сколько рублей сейчас на моём счёте?",
+          "expected_goals": [
+            "read"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-15-02",
+          "text": "Деньги на симке ещё есть?",
+          "expected_goals": [
+            "read"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-15-03",
+          "text": "Покажи денежный остаток, без гигабайтов.",
+          "expected_goals": [
+            "read"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-15-04",
+          "text": "баланс пжлст",
+          "expected_goals": [
+            "read"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-15-05",
+          "text": "На какую сумму у меня сейчас пополнен телефон?",
+          "expected_goals": [
+            "read"
+          ],
+          "expected_route": "self"
+        },
+        {
+          "id": "PAR-15-06",
+          "text": "Сколько моих денег осталось у оператора?",
+          "expected_goals": [
+            "read"
+          ],
+          "expected_route": "self"
+        }
+      ]
+    },
+    {
+      "expected_intent": "unknown",
+      "cases": [
+        {
+          "id": "PAR-16-01",
+          "text": "Добрый вечер.",
+          "expected_goals": [
+            "clarify"
+          ],
+          "expected_route": "clarify"
+        },
+        {
+          "id": "PAR-16-02",
+          "text": "Алло",
+          "expected_goals": [
+            "clarify"
+          ],
+          "expected_route": "clarify"
+        },
+        {
+          "id": "PAR-16-03",
+          "text": "Максим",
+          "expected_goals": [
+            "clarify"
+          ],
+          "expected_route": "clarify"
+        },
+        {
+          "id": "PAR-16-04",
+          "text": "Специалист",
+          "expected_goals": [
+            "clarify"
+          ],
+          "expected_route": "clarify"
+        },
+        {
+          "id": "PAR-16-05",
+          "text": "Мне нужна помощь.",
+          "expected_goals": [
+            "clarify"
+          ],
+          "expected_route": "clarify"
+        },
+        {
+          "id": "PAR-16-06",
+          "text": "Вы здесь?",
+          "expected_goals": [
+            "clarify"
+          ],
+          "expected_route": "clarify"
+        },
+        {
+          "id": "PAR-16-07",
+          "text": "???",
+          "expected_goals": [
+            "clarify"
+          ],
+          "expected_route": "clarify"
+        },
+        {
+          "id": "PAR-16-08",
+          "text": "Ну и что теперь?",
+          "expected_goals": [
+            "clarify"
+          ],
+          "expected_route": "clarify"
+        }
+      ]
+    }
+  ],
+  "mixed_intents": [
+    {
+      "id": "MIX-01",
+      "text": "Денег сколько и когда тариф продлится?",
+      "expected_intents": [
+        "check_balance",
+        "next_charge_date"
+      ],
+      "expected_route": "clarify"
+    },
+    {
+      "id": "MIX-02",
+      "text": "Сеть для звонков есть, но сайты не грузятся. И ещё почему вчера сняли 230 ₽?",
+      "expected_intents": [
+        "internet_not_working",
+        "dispute_charge"
+      ],
+      "expected_route": "clarify"
+    },
+    {
+      "id": "MIX-03",
+      "text": "Покажи название тарифа и сколько ГБ осталось.",
+      "expected_intents": [
+        "check_tariff",
+        "package_status"
+      ],
+      "expected_route": "clarify"
+    },
+    {
+      "id": "MIX-04",
+      "text": "Хочу подключить «3 ГБ» и отключить «Гудок».",
+      "expected_intents": [
+        "enable_service",
+        "disable_service"
+      ],
+      "expected_route": "clarify"
+    },
+    {
+      "id": "MIX-05",
+      "text": "Вчера пополнил 500 ₽, их нет, а сегодня списали 49 ₽. Разберитесь.",
+      "expected_intents": [
+        "payment_not_credited",
+        "dispute_charge"
+      ],
+      "expected_route": "clarify"
+    },
+    {
+      "id": "MIX-06",
+      "text": "Сколько денег осталось и на каких условиях связь в Турции?",
+      "expected_intents": [
+        "check_balance",
+        "roaming"
+      ],
+      "expected_route": "clarify"
+    },
+    {
+      "id": "MIX-07",
+      "text": "Проверь тариф, остаток трафика и дату абонплаты.",
+      "expected_intents": [
+        "check_tariff",
+        "package_status",
+        "next_charge_date"
+      ],
+      "expected_route": "clarify"
+    },
+    {
+      "id": "MIX-08",
+      "text": "Интернет ползёт, ещё хочу другой тариф.",
+      "expected_intents": [
+        "slow_internet",
+        "change_tariff"
+      ],
+      "expected_route": "clarify"
+    }
+  ]
+}
