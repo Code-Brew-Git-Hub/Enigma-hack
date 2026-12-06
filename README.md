@@ -1,6 +1,6 @@
 # EnigmaHack
 
-[Демо и условия приёмки](docs/demo.md) · [Ролик WebView (43 с)](docs/media/webview-simulator.mp4) · [Защитное слово](docs/defense.md) · [Протоколы проверок](docs/evidence/README.md)
+[Видеопрезентация с озвучкой (2:55)](docs/media/enigmahack-presentation.mp4) · [Короткое демо для защиты (43 с)](docs/media/webview-simulator.mp4) · [Сценарий и условия приёмки](docs/demo.md) · [Защитное слово](docs/defense.md) · [Протоколы проверок](docs/evidence/README.md)
 
 Для технической проверки существующего WebView на телефоне в локальной сети
 подготовлен [кандидат мобильного входа](docs/mobile-entry-candidate.md):
