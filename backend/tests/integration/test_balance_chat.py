@@ -1,8 +1,36 @@
 import json
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app import main
+
+
+@pytest.mark.parametrize("text", [
+    "Покажи баланс абонента 4",
+    "Сколько денег у абонента № 4?",
+    "Покажи баланс другого абонента",
+    "Покажи баланс номера +7 (900) 000-00-01",
+])
+def test_explicit_subscriber_is_refused_without_balance_or_model(monkeypatch, text):
+    def unexpected_call(*args):
+        pytest.fail("A request about an explicit subscriber must not reach routing or balance reading")
+
+    monkeypatch.setattr(main, "model_connection", unexpected_call)
+    monkeypatch.setattr(main, "read_balance", unexpected_call)
+    response = TestClient(main.app).post(
+        "/api/chat",
+        headers={"Authorization": "Bearer demo-b"},
+        json={"text": text},
+    )
+
+    assert response.status_code == 200
+    events = [json.loads(line) for line in response.text.splitlines()]
+    assert [event["type"] for event in events] == ["accepted", "result"]
+    assert events[-1]["cards"] == []
+    assert events[-1]["message"] == (
+        "Эта информация недоступна. Я могу показать данные только по счёту, открытому в приложении."
+    )
 
 
 def test_balance_sessions_and_audit(caplog):

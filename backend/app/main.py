@@ -43,7 +43,7 @@ from .rules.internet import diagnose_internet
 from .session import DemoSession, resolve_demo_session
 from . import knowledge_base, operations
 from .dialogue.handoff import build_handoff_payload
-from .dialogue.privacy import PHONE_NUMBER, redact_sensitive_values
+from .dialogue.privacy import ACCOUNT_SCOPE_REPLY, PHONE_NUMBER, names_explicit_subscriber, redact_sensitive_values
 from .dialogue.charges import build_charge_reply, resolve_charge_period
 
 @asynccontextmanager
@@ -121,6 +121,12 @@ async def stream_chat(
         return
 
     assert text is not None
+    if names_explicit_subscriber(text):
+        execution.clear(session_key, session.subscriber, execution_turn)
+        result = ResultEvent(turn_id=turn_id, seq=2, decision="clarify", message=ACCOUNT_SCOPE_REPLY)
+        yield result.model_dump_json() + "\n"
+        return
+
     followup = execution.followup(session_key, session.subscriber, text,
                                  today=stand.today() if mode == "stand" else charge_simulator.TODAY)
     if followup:

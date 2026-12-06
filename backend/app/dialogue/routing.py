@@ -8,7 +8,7 @@ from .clarification import ClarificationKind, resolve_clarification, resolve_req
 from .intents import (
     ALLOWED_SLOTS, GENERAL_QUESTION, MODEL_INSTRUCTIONS, ROUTES, SCOPE_REPLIES, Decision, Goal, Intent, NextStep,
 )
-from .privacy import PHONE_NUMBER, redact_sensitive_values
+from .privacy import ACCOUNT_SCOPE_REPLY, names_explicit_subscriber, redact_sensitive_values
 
 
 _ACCOUNT_READS = {"read_balance", "read_tariff", "read_billing_date", "read_package"}
@@ -104,10 +104,8 @@ async def route_text(
     text = text.strip()
     if not text or re.fullmatch(r"\d{4,8}", text):
         return fallback
-    if PHONE_NUMBER.search(text):
-        return DialogueRoute(
-            "clarify", "ask", question="Могу помочь по счёту, открытому в приложении. Что проверить?"
-        )
+    if names_explicit_subscriber(text):
+        return DialogueRoute("clarify", "ask", question=ACCOUNT_SCOPE_REPLY)
     text = redact_sensitive_values(text, replacement="").strip(" ,;\t\n")
     if not text:
         return fallback
