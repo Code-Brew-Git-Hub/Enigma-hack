@@ -11,6 +11,9 @@ from .intents import (
 from .privacy import PHONE_NUMBER, redact_sensitive_values
 
 
+_ACCOUNT_READS = {"read_balance", "read_tariff", "read_billing_date", "read_package"}
+
+
 class RequestSlots(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -75,6 +78,13 @@ def _ask_which_request(requests: tuple[ParsedRequest, ...]) -> DialogueRoute:
         return DialogueRoute("clarify", "ask", requests, question)
 
     return DialogueRoute("clarify", "ask", requests, "Какой вопрос разобрать первым?", mixed_choices=labels)
+
+
+def account_read_steps(requests: tuple[ParsedRequest, ...]) -> tuple[NextStep, ...]:
+    steps = tuple(ROUTES[request.intent, request.goal].next_step for request in requests)
+    if len(steps) != len(set(steps)) or not _ACCOUNT_READS.issuperset(steps):
+        return ()
+    return steps
 
 
 async def route_text(
@@ -163,5 +173,7 @@ async def route_text(
         out_of_scope = ParsedRequest(intent="unknown", goal="out_of_scope", slots=RequestSlots())
         return DialogueRoute("clarify", "stay_in_chat", (out_of_scope,), message)
     if len(in_scope) > 1:
+        if account_read_steps(in_scope):
+            return DialogueRoute("self", "read_account_overview", in_scope)
         return _ask_which_request(in_scope)
     return _route_for_request(in_scope[0])

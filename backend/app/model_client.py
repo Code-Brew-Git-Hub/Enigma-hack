@@ -15,6 +15,8 @@ _BALANCE_DEMO_PHRASES = {
     "сколько денег осталось",
 }
 _PACKAGE_DEMO_PHRASES = {"остаток пакета", "сколько гигабайт осталось", "остаток интернет-пакета"}
+_TARIFF_DEMO_PHRASES = {"мой тариф", "какой у меня тариф", "тариф"}
+_DATE_DEMO_PHRASES = {"дата списания", "когда спишут абонплату", "следующее списание"}
 _INTERNET_TOPIC = re.compile(r"\b(?:инет\w*|интернет\w*|мобильн\w+ данн\w+)\b")
 _INTERNET_FAILURE = re.compile(
     r"\b(?:не\s+(?:работа\w*|груз\w*|открыва\w*|лов\w*|роб\w*)|пропал\w*|отвалил\w*)\b"
@@ -33,20 +35,21 @@ def _mock_completion(request: httpx.Request) -> httpx.Response:
     text = json.loads(request.content)["messages"][-1]["content"]
     phrase = " ".join(text.lower().rstrip("?!., ").split())
     requests = []
-    clauses = re.split(r"[,.!?;]+|\bи\b", phrase)
-    if any(clause.strip() in _BALANCE_DEMO_PHRASES for clause in clauses):
+    clauses = {clause.strip() for clause in re.split(r"[,.!?;]+|\bи\b", phrase)}
+    if clauses & _BALANCE_DEMO_PHRASES:
         requests.append({"intent": "check_balance", "goal": "read", "slots": {}})
-    if any(clause.strip() in _PACKAGE_DEMO_PHRASES for clause in clauses):
+    if clauses & _PACKAGE_DEMO_PHRASES:
         requests.append({"intent": "package_status", "goal": "read", "slots": {}})
     if _INTERNET_TOPIC.search(phrase) and _INTERNET_FAILURE.search(phrase):
         requests.append({"intent": "internet_not_working", "goal": "diagnose", "slots": {}})
-    if phrase in {"мой тариф", "какой у меня тариф", "тариф"}:
+    if clauses & _TARIFF_DEMO_PHRASES:
         requests.append({"intent": "check_tariff", "goal": "read", "slots": {}})
-    if phrase in {"дата списания", "когда спишут абонплату", "следующее списание"}:
+    if clauses & _DATE_DEMO_PHRASES:
         requests.append({"intent": "next_charge_date", "goal": "read", "slots": {}})
     if phrase in {"передать оператору", "соедините с оператором"}:
         requests.append({"intent": "unknown", "goal": "escalate", "slots": {}})
-    if phrase not in {"дата списания", "следующее списание"} and re.search(r"\b(?:списали|списание|списания|сняли|верните)\b", phrase):
+    if any(re.search(r"\b(?:списали|списание|списания|сняли|верните)\b", clause)
+           for clause in clauses - _DATE_DEMO_PHRASES):
         slots = {}
         amount = re.search(r"\d+(?:[,.]\d{1,2})?\s*₽", text)
         day = re.search(r"\d{4}-\d{2}-\d{2}|\b(?:позавчерашние|вчерашнее|сегодняшнего|позавчера|вчера|сегодня)\b", text, re.I)

@@ -58,9 +58,17 @@ def verify():
             assert post("clarification", "Сколько осталось?")[-1]["decision"] == "clarify"
             with patch.object(main, "model_connection", side_effect=AssertionError("Follow-up called provider")):
                 post("gigabytes", "Гигабайты", expected_card=True, value=2_500_000_000)
-            assert "2. Проверить остаток пакета" in post("mixed_prompt", "Баланс и остаток пакета")[-1]["message"]
+            overview = post("account_overview", "Баланс и остаток пакета")[-1]
+            assert overview["decision"] == "self"
+            assert [card["type"] for card in overview["cards"]] == ["balance", "package"]
+            assert overview["cards"][0]["amount_kopecks"] is None
+            assert overview["cards"][1]["remaining_internet_bytes"] == 2_500_000_000
+            assert any("event=account_overview_read " in line and f"turn_id={overview['turn_id']} " in line
+                       for line in audit)
+            assert "1. Проверить остаток пакета" in post(
+                "mixed_prompt", "Не работает интернет и остаток пакета")[-1]["message"]
             with patch.object(main, "model_connection", side_effect=AssertionError("Ordinal called provider")):
-                post("mixed_package", "2", expected_card=True, value=2_500_000_000)
+                post("mixed_package", "1", expected_card=True, value=2_500_000_000)
             async def unavailable(session):
                 raise OSError("Synthetic source unavailable")
             with patch.object(main, "read_snapshot", unavailable):

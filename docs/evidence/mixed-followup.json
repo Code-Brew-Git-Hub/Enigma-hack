@@ -1,0 +1,367 @@
+{
+  "revision": "df1d17567c768b7e63c3e79229b4f383e096a146",
+  "working_tree_dirty": false,
+  "backend_source_sha256": "0c01a08ca04b47a563872a9f4fa2a02dd0bd19756afe9314a0368b0c12494422",
+  "checked_at": "2026-12-06T04:37:42.072676+00:00",
+  "mode": "simulator",
+  "routing": "mock; clarification for pending ordinal replies",
+  "transport": "FastAPI TestClient",
+  "external_calls": 0,
+  "steps": [
+    {
+      "case": "prompt",
+      "fixture": "demo-a",
+      "text": "Баланс и не работает интернет",
+      "local_choice": false,
+      "events": [
+        {
+          "turn_id": "d89a9337-0425-4c1c-b4d0-397923a974b0",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "d89a9337-0425-4c1c-b4d0-397923a974b0",
+          "seq": 2,
+          "type": "result",
+          "decision": "clarify",
+          "cards": [],
+          "message": "Какой вопрос разобрать первым? Ответьте номером.\n1. Проверить баланс\n2. Проверить, почему пропал интернет"
+        }
+      ]
+    },
+    {
+      "case": "choose_second",
+      "fixture": "demo-a",
+      "text": "2",
+      "local_choice": true,
+      "events": [
+        {
+          "turn_id": "21381de9-30cc-4b3a-a860-41a8b6d46be5",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "21381de9-30cc-4b3a-a860-41a8b6d46be5",
+          "seq": 2,
+          "type": "progress",
+          "message": "Проверяю данные счёта…"
+        },
+        {
+          "turn_id": "21381de9-30cc-4b3a-a860-41a8b6d46be5",
+          "seq": 3,
+          "type": "result",
+          "decision": "handoff",
+          "cards": [
+            {
+              "type": "diagnosis",
+              "title": "Причина пока не определена",
+              "reason": null,
+              "top_up_kopecks": null,
+              "currency": "RUB",
+              "next_step_text": "Не удалось проверить, действует ли ограничение по списку доступных сервисов."
+            }
+          ],
+          "mode": "simulator",
+          "diagnosis": {
+            "reason": null,
+            "checked_facts": [],
+            "top_up_kopecks": null,
+            "next_step": null,
+            "missing_fact": "allowlist_restriction_active"
+          }
+        }
+      ]
+    },
+    {
+      "case": "choice_consumed",
+      "fixture": "demo-a",
+      "text": "1",
+      "local_choice": false,
+      "events": [
+        {
+          "turn_id": "4107423d-4480-4fac-aaa9-052138862a68",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "4107423d-4480-4fac-aaa9-052138862a68",
+          "seq": 2,
+          "type": "result",
+          "decision": "clarify",
+          "cards": [],
+          "message": "С чем помочь: с интернетом, списаниями или балансом?"
+        }
+      ]
+    },
+    {
+      "case": "prompt_again",
+      "fixture": "demo-a",
+      "text": "Баланс и не работает интернет",
+      "local_choice": false,
+      "events": [
+        {
+          "turn_id": "591d4312-92a4-4329-9da9-c86f036a2cc0",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "591d4312-92a4-4329-9da9-c86f036a2cc0",
+          "seq": 2,
+          "type": "result",
+          "decision": "clarify",
+          "cards": [],
+          "message": "Какой вопрос разобрать первым? Ответьте номером.\n1. Проверить баланс\n2. Проверить, почему пропал интернет"
+        }
+      ]
+    },
+    {
+      "case": "out_of_range",
+      "fixture": "demo-a",
+      "text": "3",
+      "local_choice": true,
+      "events": [
+        {
+          "turn_id": "12fa1411-2a1a-4f8d-b010-d10d7659c208",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "12fa1411-2a1a-4f8d-b010-d10d7659c208",
+          "seq": 2,
+          "type": "result",
+          "decision": "clarify",
+          "cards": [],
+          "message": "Какой вопрос разобрать первым? Ответьте номером.\n1. Проверить баланс\n2. Проверить, почему пропал интернет"
+        }
+      ]
+    },
+    {
+      "case": "foreign_session",
+      "fixture": "demo-b",
+      "text": "1",
+      "local_choice": false,
+      "events": [
+        {
+          "turn_id": "2ff9d4a8-c76e-4fee-9ee0-7f317dbef392",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "2ff9d4a8-c76e-4fee-9ee0-7f317dbef392",
+          "seq": 2,
+          "type": "result",
+          "decision": "clarify",
+          "cards": [],
+          "message": "С чем помочь: с интернетом, списаниями или балансом?"
+        }
+      ]
+    },
+    {
+      "case": "choose_first",
+      "fixture": "demo-a",
+      "text": "первый",
+      "local_choice": true,
+      "events": [
+        {
+          "turn_id": "321b03f3-f1e1-4173-9c9d-23b437b16706",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "321b03f3-f1e1-4173-9c9d-23b437b16706",
+          "seq": 2,
+          "type": "progress",
+          "message": "Проверяю баланс…"
+        },
+        {
+          "turn_id": "321b03f3-f1e1-4173-9c9d-23b437b16706",
+          "seq": 3,
+          "type": "result",
+          "decision": "self",
+          "cards": [
+            {
+              "type": "balance",
+              "title": "Баланс",
+              "amount_kopecks": 0,
+              "currency": "RUB"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "before_new_topic",
+      "fixture": "demo-a",
+      "text": "Баланс и не работает интернет",
+      "local_choice": false,
+      "events": [
+        {
+          "turn_id": "3b7107bb-ffca-4515-bf29-9aba3c4aa466",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "3b7107bb-ffca-4515-bf29-9aba3c4aa466",
+          "seq": 2,
+          "type": "result",
+          "decision": "clarify",
+          "cards": [],
+          "message": "Какой вопрос разобрать первым? Ответьте номером.\n1. Проверить баланс\n2. Проверить, почему пропал интернет"
+        }
+      ]
+    },
+    {
+      "case": "new_topic",
+      "fixture": "demo-a",
+      "text": "Баланс",
+      "local_choice": false,
+      "events": [
+        {
+          "turn_id": "92adac77-0a9e-4b4a-9eb8-4c496afe45d5",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "92adac77-0a9e-4b4a-9eb8-4c496afe45d5",
+          "seq": 2,
+          "type": "progress",
+          "message": "Проверяю баланс…"
+        },
+        {
+          "turn_id": "92adac77-0a9e-4b4a-9eb8-4c496afe45d5",
+          "seq": 3,
+          "type": "result",
+          "decision": "self",
+          "cards": [
+            {
+              "type": "balance",
+              "title": "Баланс",
+              "amount_kopecks": 0,
+              "currency": "RUB"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "old_choice_after_new_topic",
+      "fixture": "demo-a",
+      "text": "2",
+      "local_choice": false,
+      "events": [
+        {
+          "turn_id": "abb790d9-e1d2-4bfb-a1f6-9b06014f212c",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "abb790d9-e1d2-4bfb-a1f6-9b06014f212c",
+          "seq": 2,
+          "type": "result",
+          "decision": "clarify",
+          "cards": [],
+          "message": "С чем помочь: с интернетом, списаниями или балансом?"
+        }
+      ]
+    },
+    {
+      "case": "charge_prompt",
+      "fixture": "demo-charge",
+      "text": "Баланс и почему списали 79 ₽ вчера?",
+      "local_choice": false,
+      "events": [
+        {
+          "turn_id": "9de7e026-ba3f-4004-b55d-db57fb76a1ca",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "9de7e026-ba3f-4004-b55d-db57fb76a1ca",
+          "seq": 2,
+          "type": "result",
+          "decision": "clarify",
+          "cards": [],
+          "message": "Какой вопрос разобрать первым? Ответьте номером.\n1. Проверить баланс\n2. Объяснить списание"
+        }
+      ]
+    },
+    {
+      "case": "charge_selected",
+      "fixture": "demo-charge",
+      "text": "второй",
+      "local_choice": true,
+      "events": [
+        {
+          "turn_id": "c3e41cbf-d774-402c-bfcf-1552aacab123",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "c3e41cbf-d774-402c-bfcf-1552aacab123",
+          "seq": 2,
+          "type": "progress",
+          "message": "Проверяю списания…"
+        },
+        {
+          "turn_id": "c3e41cbf-d774-402c-bfcf-1552aacab123",
+          "seq": 3,
+          "type": "result",
+          "decision": "clarify",
+          "cards": [],
+          "message": "Нашёл несколько списаний. Какое объяснить?",
+          "mode": "simulator",
+          "charge": {
+            "status": "choose_operation",
+            "choice_set_id": "db7847e4140f458aabef03e680c0119c",
+            "choices": [
+              {
+                "id": "synthetic-music",
+                "occurred_on": "2026-12-04",
+                "amount_kopecks": 7900,
+                "description": "Подписка Музыка"
+              },
+              {
+                "id": "synthetic-film",
+                "occurred_on": "2026-12-04",
+                "amount_kopecks": 7900,
+                "description": "Подписка Кино"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "audit": [
+    "mode=simulator event=clarification_updated turn_id=d89a9337-0425-4c1c-b4d0-397923a974b0 pending=none mixed_count=2",
+    "mode=simulator event=routing_finished turn_id=d89a9337-0425-4c1c-b4d0-397923a974b0 duration_ms=1.814 routing=mock",
+    "mode=simulator event=clarification_updated turn_id=21381de9-30cc-4b3a-a860-41a8b6d46be5 pending=none mixed_count=0",
+    "mode=simulator event=routing_finished turn_id=21381de9-30cc-4b3a-a860-41a8b6d46be5 duration_ms=1.158 routing=clarification",
+    "mode=simulator event=billing_snapshot_read turn_id=21381de9-30cc-4b3a-a860-41a8b6d46be5 subscriber=A routing=clarification",
+    "mode=simulator event=rules_finished turn_id=21381de9-30cc-4b3a-a860-41a8b6d46be5 duration_ms=0.087",
+    "mode=simulator event=diagnosis_calculated turn_id=21381de9-30cc-4b3a-a860-41a8b6d46be5 subscriber=A routing=clarification reason=None missing_fact=allowlist_restriction_active",
+    "mode=simulator event=clarification_updated turn_id=4107423d-4480-4fac-aaa9-052138862a68 pending=none mixed_count=0",
+    "mode=simulator event=routing_finished turn_id=4107423d-4480-4fac-aaa9-052138862a68 duration_ms=0.944 routing=mock",
+    "mode=simulator event=clarification_updated turn_id=591d4312-92a4-4329-9da9-c86f036a2cc0 pending=none mixed_count=2",
+    "mode=simulator event=routing_finished turn_id=591d4312-92a4-4329-9da9-c86f036a2cc0 duration_ms=1.397 routing=mock",
+    "mode=simulator event=clarification_updated turn_id=12fa1411-2a1a-4f8d-b010-d10d7659c208 pending=none mixed_count=2",
+    "mode=simulator event=routing_finished turn_id=12fa1411-2a1a-4f8d-b010-d10d7659c208 duration_ms=1.218 routing=clarification",
+    "mode=simulator event=clarification_updated turn_id=2ff9d4a8-c76e-4fee-9ee0-7f317dbef392 pending=none mixed_count=0",
+    "mode=simulator event=routing_finished turn_id=2ff9d4a8-c76e-4fee-9ee0-7f317dbef392 duration_ms=1.120 routing=mock",
+    "mode=simulator event=clarification_updated turn_id=321b03f3-f1e1-4173-9c9d-23b437b16706 pending=none mixed_count=0",
+    "mode=simulator event=routing_finished turn_id=321b03f3-f1e1-4173-9c9d-23b437b16706 duration_ms=1.061 routing=clarification",
+    "mode=simulator event=balance_read turn_id=321b03f3-f1e1-4173-9c9d-23b437b16706 subscriber=A available=True routing=clarification",
+    "mode=simulator event=clarification_updated turn_id=3b7107bb-ffca-4515-bf29-9aba3c4aa466 pending=none mixed_count=2",
+    "mode=simulator event=routing_finished turn_id=3b7107bb-ffca-4515-bf29-9aba3c4aa466 duration_ms=1.230 routing=mock",
+    "mode=simulator event=clarification_updated turn_id=92adac77-0a9e-4b4a-9eb8-4c496afe45d5 pending=none mixed_count=0",
+    "mode=simulator event=routing_finished turn_id=92adac77-0a9e-4b4a-9eb8-4c496afe45d5 duration_ms=0.902 routing=mock",
+    "mode=simulator event=balance_read turn_id=92adac77-0a9e-4b4a-9eb8-4c496afe45d5 subscriber=A available=True routing=mock",
+    "mode=simulator event=clarification_updated turn_id=abb790d9-e1d2-4bfb-a1f6-9b06014f212c pending=none mixed_count=0",
+    "mode=simulator event=routing_finished turn_id=abb790d9-e1d2-4bfb-a1f6-9b06014f212c duration_ms=0.768 routing=mock",
+    "mode=simulator event=clarification_updated turn_id=9de7e026-ba3f-4004-b55d-db57fb76a1ca pending=none mixed_count=2",
+    "mode=simulator event=routing_finished turn_id=9de7e026-ba3f-4004-b55d-db57fb76a1ca duration_ms=2.798 routing=mock",
+    "mode=simulator event=clarification_updated turn_id=c3e41cbf-d774-402c-bfcf-1552aacab123 pending=none mixed_count=0",
+    "mode=simulator event=routing_finished turn_id=c3e41cbf-d774-402c-bfcf-1552aacab123 duration_ms=0.933 routing=clarification",
+    "mode=simulator event=charge_read turn_id=c3e41cbf-d774-402c-bfcf-1552aacab123 status=choose_operation"
+  ]
+}

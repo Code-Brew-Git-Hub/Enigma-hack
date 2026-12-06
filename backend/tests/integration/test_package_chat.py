@@ -59,17 +59,17 @@ def test_package_followup_uses_current_session_without_model(monkeypatch):
 ])
 def test_mixed_package_selection_keeps_current_session_and_skips_provider(monkeypatch, token, expected):
     with TestClient(main.app) as client:
-        response = client.post("/api/chat", json={"text": "Баланс и остаток пакета"},
+        response = client.post("/api/chat", json={"text": "Не работает интернет и остаток пакета"},
                                headers={"Authorization": "Bearer " + token})
         assert response.status_code == 200
         prompt = [json.loads(line) for line in response.text.splitlines()][-1]
-        assert "2. Проверить остаток пакета" in prompt["message"]
+        assert "1. Проверить остаток пакета" in prompt["message"]
 
         def forbidden():
             raise AssertionError("Mixed package selection configured a provider")
 
         monkeypatch.setattr(main, "model_connection", forbidden)
-        result = request_package(client, token, "2")[-1]
+        result = request_package(client, token, "1")[-1]
     assert result["cards"][0]["remaining_internet_bytes"] == expected
 
 

@@ -1,0 +1,598 @@
+{
+  "checked_at": "2026-12-06T04:37:36.366788+00:00",
+  "runner_revision": "df1d17567c768b7e63c3e79229b4f383e096a146",
+  "runner_dirty": false,
+  "transport": "FastAPI TestClient",
+  "mode": "simulator",
+  "routing": "mock",
+  "external_effects": false,
+  "steps": [
+    {
+      "label": "list",
+      "fixture": "demo-charge",
+      "request": {
+        "text": "Почему списали 79 ₽ вчера?"
+      },
+      "http_status": 200,
+      "response": [
+        {
+          "turn_id": "c25cb490-056d-47c7-b3fa-52d5cd6b1baa",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "c25cb490-056d-47c7-b3fa-52d5cd6b1baa",
+          "seq": 2,
+          "type": "progress",
+          "message": "Проверяю списания…"
+        },
+        {
+          "turn_id": "c25cb490-056d-47c7-b3fa-52d5cd6b1baa",
+          "seq": 3,
+          "type": "result",
+          "decision": "clarify",
+          "cards": [],
+          "message": "Нашёл несколько списаний. Какое объяснить?",
+          "mode": "simulator",
+          "charge": {
+            "status": "choose_operation",
+            "choice_set_id": "2476b0c2668e4aa09d730094833c50d8",
+            "choices": [
+              {
+                "id": "synthetic-music",
+                "occurred_on": "2026-12-04",
+                "amount_kopecks": 7900,
+                "description": "Подписка Музыка"
+              },
+              {
+                "id": "synthetic-film",
+                "occurred_on": "2026-12-04",
+                "amount_kopecks": 7900,
+                "description": "Подписка Кино"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "choose_second",
+      "fixture": "demo-charge",
+      "request": {
+        "charge_selection": {
+          "choice_set_id": "2476b0c2668e4aa09d730094833c50d8",
+          "operation_id": "synthetic-film"
+        }
+      },
+      "http_status": 200,
+      "response": [
+        {
+          "turn_id": "6bd90241-9e8d-4469-aa1b-0832d28302cd",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "6bd90241-9e8d-4469-aa1b-0832d28302cd",
+          "seq": 2,
+          "type": "progress",
+          "message": "Проверяю выбранное списание…"
+        },
+        {
+          "turn_id": "6bd90241-9e8d-4469-aa1b-0832d28302cd",
+          "seq": 3,
+          "type": "result",
+          "decision": "self",
+          "cards": [],
+          "message": "04.12.2026 списано 79,00 ₽. Назначение операции — Подписка Кино.",
+          "mode": "simulator",
+          "charge": {
+            "status": "matched",
+            "choices": []
+          }
+        }
+      ]
+    },
+    {
+      "label": "duplicate_click",
+      "fixture": "demo-charge",
+      "request": {
+        "charge_selection": {
+          "choice_set_id": "2476b0c2668e4aa09d730094833c50d8",
+          "operation_id": "synthetic-film"
+        }
+      },
+      "http_status": 200,
+      "response": [
+        {
+          "turn_id": "6b2006ce-4867-43fa-82a9-98d0fea2e912",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "6b2006ce-4867-43fa-82a9-98d0fea2e912",
+          "seq": 2,
+          "type": "result",
+          "decision": "clarify",
+          "cards": [],
+          "message": "Этот список списаний уже устарел. Запросите списания за нужный период ещё раз.",
+          "mode": "simulator",
+          "charge": {
+            "status": "invalid_selection",
+            "choices": []
+          }
+        }
+      ]
+    },
+    {
+      "label": "old_list",
+      "fixture": "demo-charge",
+      "request": {
+        "text": "Почему списали 79 ₽ вчера?"
+      },
+      "http_status": 200,
+      "response": [
+        {
+          "turn_id": "7b6b2501-70ed-4c2d-a8ec-926da266c903",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "7b6b2501-70ed-4c2d-a8ec-926da266c903",
+          "seq": 2,
+          "type": "progress",
+          "message": "Проверяю списания…"
+        },
+        {
+          "turn_id": "7b6b2501-70ed-4c2d-a8ec-926da266c903",
+          "seq": 3,
+          "type": "result",
+          "decision": "clarify",
+          "cards": [],
+          "message": "Нашёл несколько списаний. Какое объяснить?",
+          "mode": "simulator",
+          "charge": {
+            "status": "choose_operation",
+            "choice_set_id": "297dd1911aa64508809cb12ee4b5118f",
+            "choices": [
+              {
+                "id": "synthetic-music",
+                "occurred_on": "2026-12-04",
+                "amount_kopecks": 7900,
+                "description": "Подписка Музыка"
+              },
+              {
+                "id": "synthetic-film",
+                "occurred_on": "2026-12-04",
+                "amount_kopecks": 7900,
+                "description": "Подписка Кино"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "refreshed_list",
+      "fixture": "demo-charge",
+      "request": {
+        "text": "Почему списали 79 ₽ вчера?"
+      },
+      "http_status": 200,
+      "response": [
+        {
+          "turn_id": "69547f60-6000-467e-92fb-7a72abffb4c7",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "69547f60-6000-467e-92fb-7a72abffb4c7",
+          "seq": 2,
+          "type": "progress",
+          "message": "Проверяю списания…"
+        },
+        {
+          "turn_id": "69547f60-6000-467e-92fb-7a72abffb4c7",
+          "seq": 3,
+          "type": "result",
+          "decision": "clarify",
+          "cards": [],
+          "message": "Нашёл несколько списаний. Какое объяснить?",
+          "mode": "simulator",
+          "charge": {
+            "status": "choose_operation",
+            "choice_set_id": "d4aa4e5106d249d8b600678ffb80cf35",
+            "choices": [
+              {
+                "id": "synthetic-music",
+                "occurred_on": "2026-12-04",
+                "amount_kopecks": 7900,
+                "description": "Подписка Музыка"
+              },
+              {
+                "id": "synthetic-film",
+                "occurred_on": "2026-12-04",
+                "amount_kopecks": 7900,
+                "description": "Подписка Кино"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "stale_pair",
+      "fixture": "demo-charge",
+      "request": {
+        "charge_selection": {
+          "choice_set_id": "297dd1911aa64508809cb12ee4b5118f",
+          "operation_id": "synthetic-film"
+        }
+      },
+      "http_status": 200,
+      "response": [
+        {
+          "turn_id": "29484026-f7bd-4142-8eff-ed21badbc517",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "29484026-f7bd-4142-8eff-ed21badbc517",
+          "seq": 2,
+          "type": "result",
+          "decision": "clarify",
+          "cards": [],
+          "message": "Этот список списаний уже устарел. Запросите списания за нужный период ещё раз.",
+          "mode": "simulator",
+          "charge": {
+            "status": "invalid_selection",
+            "choices": []
+          }
+        }
+      ]
+    },
+    {
+      "label": "foreign_session",
+      "fixture": "demo-b",
+      "request": {
+        "charge_selection": {
+          "choice_set_id": "d4aa4e5106d249d8b600678ffb80cf35",
+          "operation_id": "synthetic-film"
+        }
+      },
+      "http_status": 200,
+      "response": [
+        {
+          "turn_id": "e7fe3e1f-2a91-4e17-9869-14e6835bda89",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "e7fe3e1f-2a91-4e17-9869-14e6835bda89",
+          "seq": 2,
+          "type": "result",
+          "decision": "clarify",
+          "cards": [],
+          "message": "Этот список списаний уже устарел. Запросите списания за нужный период ещё раз.",
+          "mode": "simulator",
+          "charge": {
+            "status": "invalid_selection",
+            "choices": []
+          }
+        }
+      ]
+    },
+    {
+      "label": "current_pair",
+      "fixture": "demo-charge",
+      "request": {
+        "charge_selection": {
+          "choice_set_id": "d4aa4e5106d249d8b600678ffb80cf35",
+          "operation_id": "synthetic-film"
+        }
+      },
+      "http_status": 200,
+      "response": [
+        {
+          "turn_id": "044006c6-533a-4ea5-a5f8-7643b3fcfcf3",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "044006c6-533a-4ea5-a5f8-7643b3fcfcf3",
+          "seq": 2,
+          "type": "progress",
+          "message": "Проверяю выбранное списание…"
+        },
+        {
+          "turn_id": "044006c6-533a-4ea5-a5f8-7643b3fcfcf3",
+          "seq": 3,
+          "type": "result",
+          "decision": "self",
+          "cards": [],
+          "message": "04.12.2026 списано 79,00 ₽. Назначение операции — Подписка Кино.",
+          "mode": "simulator",
+          "charge": {
+            "status": "matched",
+            "choices": []
+          }
+        }
+      ]
+    },
+    {
+      "label": "empty_period",
+      "fixture": "demo-charge-empty",
+      "request": {
+        "text": "Почему списали 79 ₽ вчера?"
+      },
+      "http_status": 200,
+      "response": [
+        {
+          "turn_id": "fd761687-6b21-4817-8bdf-8b9e4b95f738",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "fd761687-6b21-4817-8bdf-8b9e4b95f738",
+          "seq": 2,
+          "type": "progress",
+          "message": "Проверяю списания…"
+        },
+        {
+          "turn_id": "fd761687-6b21-4817-8bdf-8b9e4b95f738",
+          "seq": 3,
+          "type": "result",
+          "decision": "self",
+          "cards": [],
+          "message": "В детализации за этот период списаний нет.",
+          "mode": "simulator",
+          "charge": {
+            "status": "empty_period",
+            "choices": []
+          }
+        }
+      ]
+    },
+    {
+      "label": "read_error",
+      "fixture": "demo-charge-error",
+      "request": {
+        "text": "Почему списали 79 ₽ вчера?"
+      },
+      "http_status": 200,
+      "response": [
+        {
+          "turn_id": "0451bc02-a732-4ec0-b875-4bc87bff4838",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "0451bc02-a732-4ec0-b875-4bc87bff4838",
+          "seq": 2,
+          "type": "progress",
+          "message": "Проверяю списания…"
+        },
+        {
+          "turn_id": "0451bc02-a732-4ec0-b875-4bc87bff4838",
+          "seq": 3,
+          "type": "error",
+          "code": "charge_read_failed",
+          "message": "Не удалось получить детализацию. Попробуйте позже."
+        }
+      ]
+    },
+    {
+      "label": "handoff_accepted",
+      "fixture": "demo-handoff-accepted",
+      "request": {
+        "text": "Верните 79 ₽"
+      },
+      "http_status": 200,
+      "response": [
+        {
+          "turn_id": "ddc1224f-a186-4987-ad9f-8f1063f31cbb",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "ddc1224f-a186-4987-ad9f-8f1063f31cbb",
+          "seq": 2,
+          "type": "progress",
+          "message": "Передаём учебное обращение…"
+        },
+        {
+          "turn_id": "ddc1224f-a186-4987-ad9f-8f1063f31cbb",
+          "seq": 3,
+          "type": "result",
+          "decision": "handoff",
+          "cards": [],
+          "message": "Учебное обращение передано оператору в имитаторе.",
+          "mode": "simulator",
+          "handoff": {
+            "status": "accepted",
+            "id": "sim-241e897dc2a94bdea387a52b3c0c5e91"
+          }
+        }
+      ]
+    },
+    {
+      "label": "repeat_accepted",
+      "fixture": "demo-handoff-accepted",
+      "request": {
+        "text": "Верните 79 ₽"
+      },
+      "http_status": 200,
+      "response": [
+        {
+          "turn_id": "51366823-fb59-489f-af86-e36f925591d8",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "51366823-fb59-489f-af86-e36f925591d8",
+          "seq": 2,
+          "type": "progress",
+          "message": "Передаём учебное обращение…"
+        },
+        {
+          "turn_id": "51366823-fb59-489f-af86-e36f925591d8",
+          "seq": 3,
+          "type": "result",
+          "decision": "handoff",
+          "cards": [],
+          "message": "Учебное обращение передано оператору в имитаторе.",
+          "mode": "simulator",
+          "handoff": {
+            "status": "accepted",
+            "id": "sim-241e897dc2a94bdea387a52b3c0c5e91"
+          }
+        }
+      ]
+    },
+    {
+      "label": "handoff_rejected",
+      "fixture": "demo-handoff-rejected",
+      "request": {
+        "text": "Верните 79 ₽"
+      },
+      "http_status": 200,
+      "response": [
+        {
+          "turn_id": "045f17e3-15a1-4acc-b258-93ed538fae78",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "045f17e3-15a1-4acc-b258-93ed538fae78",
+          "seq": 2,
+          "type": "progress",
+          "message": "Передаём учебное обращение…"
+        },
+        {
+          "turn_id": "045f17e3-15a1-4acc-b258-93ed538fae78",
+          "seq": 3,
+          "type": "result",
+          "decision": "handoff",
+          "cards": [],
+          "message": "Имитатор отказал в передаче обращения.",
+          "mode": "simulator",
+          "handoff": {
+            "status": "rejected"
+          }
+        }
+      ]
+    },
+    {
+      "label": "repeat_rejected",
+      "fixture": "demo-handoff-rejected",
+      "request": {
+        "text": "Верните 79 ₽"
+      },
+      "http_status": 200,
+      "response": [
+        {
+          "turn_id": "23319436-59e8-4bce-89e5-511e15c40630",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "23319436-59e8-4bce-89e5-511e15c40630",
+          "seq": 2,
+          "type": "progress",
+          "message": "Передаём учебное обращение…"
+        },
+        {
+          "turn_id": "23319436-59e8-4bce-89e5-511e15c40630",
+          "seq": 3,
+          "type": "result",
+          "decision": "handoff",
+          "cards": [],
+          "message": "Имитатор отказал в передаче обращения.",
+          "mode": "simulator",
+          "handoff": {
+            "status": "rejected"
+          }
+        }
+      ]
+    },
+    {
+      "label": "handoff_unknown",
+      "fixture": "demo-handoff-timeout",
+      "request": {
+        "text": "Верните 79 ₽"
+      },
+      "http_status": 200,
+      "response": [
+        {
+          "turn_id": "f0eda0eb-6367-4be3-be52-29c8bcab3706",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "f0eda0eb-6367-4be3-be52-29c8bcab3706",
+          "seq": 2,
+          "type": "progress",
+          "message": "Передаём учебное обращение…"
+        },
+        {
+          "turn_id": "f0eda0eb-6367-4be3-be52-29c8bcab3706",
+          "seq": 3,
+          "type": "result",
+          "decision": "handoff",
+          "cards": [],
+          "message": "Передача учебного обращения не подтверждена.",
+          "mode": "simulator",
+          "handoff": {
+            "status": "unknown"
+          }
+        }
+      ]
+    },
+    {
+      "label": "repeat_unknown",
+      "fixture": "demo-handoff-timeout",
+      "request": {
+        "text": "Верните 79 ₽"
+      },
+      "http_status": 200,
+      "response": [
+        {
+          "turn_id": "e95f8fc5-5a62-4e1d-ac2d-a5655c1c3928",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "e95f8fc5-5a62-4e1d-ac2d-a5655c1c3928",
+          "seq": 2,
+          "type": "progress",
+          "message": "Передаём учебное обращение…"
+        },
+        {
+          "turn_id": "e95f8fc5-5a62-4e1d-ac2d-a5655c1c3928",
+          "seq": 3,
+          "type": "result",
+          "decision": "handoff",
+          "cards": [],
+          "message": "Передача учебного обращения не подтверждена.",
+          "mode": "simulator",
+          "handoff": {
+            "status": "unknown"
+          }
+        }
+      ]
+    },
+    {
+      "label": "invalid_session",
+      "fixture": "invalid",
+      "request": {
+        "text": "Почему списали 79 ₽ вчера?"
+      },
+      "http_status": 401,
+      "response": {
+        "error": {
+          "code": "invalid_session",
+          "message": "Сессия недействительна. Откройте чат заново."
+        }
+      }
+    }
+  ]
+}

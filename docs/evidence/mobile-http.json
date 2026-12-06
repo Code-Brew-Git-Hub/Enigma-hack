@@ -1,0 +1,171 @@
+{
+  "revision": "df1d17567c768b7e63c3e79229b4f383e096a146",
+  "working_tree_dirty": false,
+  "checked_at": "2026-12-06T04:37:44.970640+00:00",
+  "web_dist_sha256": "43456c55c7101aa817b6ac63b9acc3a102ff9a41ae519e428e058c3581bbbb6d",
+  "mode": "simulator",
+  "routing": "mock",
+  "transport": "loopback HTTP to Uvicorn subprocess",
+  "phone_tested": false,
+  "external_calls": 0,
+  "checks": [
+    {
+      "case": "webview_and_assets",
+      "status": "passed",
+      "assets": 2
+    },
+    {
+      "case": "missing_session",
+      "status": 401
+    },
+    {
+      "case": "invalid_session",
+      "status": 401
+    },
+    {
+      "case": "demo-a",
+      "events": [
+        {
+          "turn_id": "9d553971-f5db-4290-b385-57cbb6a6332e",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "9d553971-f5db-4290-b385-57cbb6a6332e",
+          "seq": 2,
+          "type": "progress",
+          "message": "Проверяю баланс…"
+        },
+        {
+          "turn_id": "9d553971-f5db-4290-b385-57cbb6a6332e",
+          "seq": 3,
+          "type": "result",
+          "decision": "self",
+          "cards": [
+            {
+              "type": "balance",
+              "title": "Баланс",
+              "amount_kopecks": 0,
+              "currency": "RUB"
+            }
+          ]
+        }
+      ],
+      "correlated_audit_events": [
+        "balance_read"
+      ]
+    },
+    {
+      "case": "demo-b",
+      "events": [
+        {
+          "turn_id": "f0f72b9a-67c1-40d9-9710-c2c7bd86a923",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "f0f72b9a-67c1-40d9-9710-c2c7bd86a923",
+          "seq": 2,
+          "type": "progress",
+          "message": "Проверяю баланс…"
+        },
+        {
+          "turn_id": "f0f72b9a-67c1-40d9-9710-c2c7bd86a923",
+          "seq": 3,
+          "type": "result",
+          "decision": "self",
+          "cards": [
+            {
+              "type": "balance",
+              "title": "Баланс",
+              "amount_kopecks": 30000,
+              "currency": "RUB"
+            }
+          ]
+        }
+      ],
+      "correlated_audit_events": [
+        "balance_read"
+      ]
+    },
+    {
+      "case": "demo-diag-status-3",
+      "events": [
+        {
+          "turn_id": "07f44b81-dda2-4e8c-982f-0cd05ad6a067",
+          "seq": 1,
+          "type": "accepted"
+        },
+        {
+          "turn_id": "07f44b81-dda2-4e8c-982f-0cd05ad6a067",
+          "seq": 2,
+          "type": "progress",
+          "message": "Проверяю данные счёта…"
+        },
+        {
+          "turn_id": "07f44b81-dda2-4e8c-982f-0cd05ad6a067",
+          "seq": 3,
+          "type": "result",
+          "decision": "self",
+          "cards": [
+            {
+              "type": "diagnosis",
+              "title": "Абонплата не списалась",
+              "reason": 3,
+              "top_up_kopecks": 5001,
+              "currency": "RUB",
+              "next_step_text": "Пополните счёт минимум на 50,01 ₽. Затем включите и выключите авиарежим."
+            }
+          ],
+          "mode": "simulator",
+          "diagnosis": {
+            "reason": 3,
+            "checked_facts": [
+              {
+                "field": "allowlist_restriction_active",
+                "value": false
+              },
+              {
+                "field": "service_codes",
+                "value": [
+                  1244
+                ]
+              },
+              {
+                "field": "service_list_complete",
+                "value": true
+              },
+              {
+                "field": "remaining_internet_bytes",
+                "value": 0
+              },
+              {
+                "field": "billing_status",
+                "value": 3
+              },
+              {
+                "field": "subscription_fee_kopecks",
+                "value": 35000
+              },
+              {
+                "field": "balance_kopecks",
+                "value": 30000
+              }
+            ],
+            "top_up_kopecks": 5001,
+            "next_step": "top_up_then_toggle_airplane_mode",
+            "missing_fact": null
+          }
+        }
+      ],
+      "correlated_audit_events": [
+        "billing_snapshot_read",
+        "diagnosis_calculated"
+      ]
+    },
+    {
+      "case": "server_files_not_served",
+      "status": "passed"
+    }
+  ]
+}
